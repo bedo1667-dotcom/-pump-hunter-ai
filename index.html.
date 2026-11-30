@@ -1,0 +1,165 @@
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#080d16">
+<title>PUMP HUNTER AI</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#080d16;color:#e8eef8;
+ font-family:Arial,sans-serif;padding:16px
+}
+.container{max-width:1100px;margin:auto}
+header{display:flex;justify-content:space-between;
+ align-items:center;flex-wrap:wrap;gap:12px}
+h1{font-size:25px;margin:8px 0;color:#50f5a0}
+.sub{color:#8996aa;font-size:12px}
+.status{color:#50f5a0;font-size:12px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);
+ gap:10px;margin:22px 0}
+.card{background:#111b2a;border:1px solid #233149;
+ border-radius:12px;padding:15px}
+.card small{color:#8996aa}
+.card strong{display:block;font-size:23px;margin-top:9px}
+.panel{background:#111b2a;border:1px solid #233149;
+ border-radius:12px;padding:15px;margin-bottom:15px}
+.panel h2{font-size:17px;margin:0 0 14px}
+button{background:#35df91;color:#06140d;border:0;
+ border-radius:8px;padding:11px 16px;font-weight:bold}
+.tablewrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:550px}
+th,td{text-align:left;padding:12px 9px;
+ border-bottom:1px solid #263349;font-size:13px}
+th{color:#8996aa;font-size:11px}
+.symbol{color:#50f5a0;font-weight:bold}
+.cap{font-variant-numeric:tabular-nums}
+.tag{color:#50f5a0;background:#123426;
+ padding:5px 8px;border-radius:6px;font-size:11px}
+#message{color:#8996aa;font-size:13px;margin-top:12px}
+footer{color:#66758a;font-size:11px;text-align:center;
+ padding:20px}
+@media(max-width:600px){
+ body{padding:11px}
+ .cards{grid-template-columns:repeat(2,1fr)}
+ h1{font-size:21px}
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+<header>
+ <div>
+  <h1>⚡ PUMP HUNTER AI</h1>
+  <div class="sub">SOLANA EARLY COIN SCANNER</div>
+ </div>
+ <div class="status">● SCANNER ONLINE</div>
+</header>
+
+<div class="cards">
+ <div class="card">
+  <small>Bulunan Coin</small>
+  <strong id="total">0</strong>
+ </div>
+ <div class="card">
+  <small>Tarama Durumu</small>
+  <strong style="color:#50f5a0">LIVE</strong>
+ </div>
+ <div class="card">
+  <small>İşlem Modu</small>
+  <strong style="color:#f5c65b">PAPER</strong>
+ </div>
+</div>
+
+<div class="panel">
+ <h2>🚀 Yeni Çıkan Coinler</h2>
+ <button onclick="scan()">ŞİMDİ TARA</button>
+ <div id="message">Veriler bekleniyor...</div>
+
+ <div class="tablewrap">
+  <table>
+   <thead>
+    <tr>
+     <th>COIN</th>
+     <th>SEMBOL</th>
+     <th>MARKET CAP</th>
+     <th>DURUM</th>
+    </tr>
+   </thead>
+   <tbody id="coins"></tbody>
+  </table>
+ </div>
+</div>
+
+<div class="panel">
+ <h2>🧠 AI ANALİZ MERKEZİ</h2>
+ <div class="sub">
+  AI analiz motoru henüz devreye alınmadı.
+  Bir sonraki aşamada Groq bağlantısı kurulacak.
+ </div>
+</div>
+
+<div class="panel">
+ <h2>💰 SANAL PORTFÖY</h2>
+ <div class="sub">
+  Gerçek işlem yapılmıyor. Sanal işlem motoru
+  sonraki aşamada kurulacak.
+ </div>
+</div>
+
+<footer>
+ PUMP HUNTER AI · PAPER TRADING ONLY
+</footer>
+</div>
+
+<script>
+async function scan(){
+ const message=document.getElementById("message");
+ const tbody=document.getElementById("coins");
+ message.textContent="Coinler taranıyor...";
+
+ try{
+  const response=await fetch("/scan");
+  if(!response.ok) throw new Error("Sunucu hatası: "+response.status);
+  const data=await response.json();
+  if(!Array.isArray(data)) throw new Error(data.error || "Geçersiz veri");
+
+  document.getElementById("total").textContent=data.length;
+  tbody.innerHTML="";
+
+  data.forEach(coin=>{
+   const tr=document.createElement("tr");
+   const name=document.createElement("td");
+   name.textContent=coin.name || "-";
+   const symbol=document.createElement("td");
+   symbol.textContent=coin.symbol || "-";
+   symbol.className="symbol";
+   const cap=document.createElement("td");
+   cap.textContent=coin.market_cap==null ? "-" :
+    "$"+Number(coin.market_cap).toLocaleString("en-US",{maximumFractionDigits:0});
+   cap.className="cap";
+   const status=document.createElement("td");
+   const tag=document.createElement("span");
+   tag.className="tag";
+   tag.textContent=coin.status || "OBSERVING";
+   status.appendChild(tag);
+   [name,symbol,cap,status].forEach(td=>tr.appendChild(td));
+   tbody.appendChild(tr);
+  });
+
+  message.textContent="Son güncelleme: "+new Date().toLocaleTimeString("tr-TR");
+ }catch(error){
+  message.textContent="Hata: "+error.message;
+ }
+}
+
+scan();
+setInterval(scan,20000);
+</script>
+</body>
+</html>
