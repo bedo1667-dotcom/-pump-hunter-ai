@@ -17,6 +17,12 @@ PUMP_API = "https://frontend-api-v3.pump.fun/coins"
 GROQ_API = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-20b")
 
+# Filtre ayarları
+MIN_MARKET_CAP_USD = float(os.environ.get("MIN_MARKET_CAP_USD", "5000"))
+MIN_OBSERVATION_SECONDS = int(os.environ.get("MIN_OBSERVATION_SECONDS", "60"))
+MAX_INACTIVE_SECONDS = int(os.environ.get("MAX_INACTIVE_SECONDS", "180"))
+STATIC_CAP_SECONDS = int(os.environ.get("STATIC_CAP_SECONDS", "120"))
+
 
 # =====================================================
 # DATABASE
@@ -68,9 +74,30 @@ init_db()
 
 def safe_number(value):
     try:
-        return float(value) if value is not None else None
+        number = float(value) if value is not None else None
+
+        if number is None:
+            return None
+
+        if number != number or abs(number) == float("inf"):
+            return None
+
+        return number
+
     except (ValueError, TypeError):
         return None
+
+
+def timestamp_seconds(value):
+    number = safe_number(value)
+
+    if number is None or number <= 0:
+        return None
+
+    if number > 100000000000:
+        number /= 1000
+
+    return number
 
 
 def save_observation(coin):
@@ -83,6 +110,7 @@ def save_observation(coin):
     cap = safe_number(coin.get("usd_market_cap"))
 
     with get_db() as db:
+
         db.execute("""
             INSERT OR IGNORE INTO observations
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -123,12 +151,71 @@ def save_observation(coin):
         ))
 
         if cap is not None and cap > 0:
+
             db.execute("""
-                INSERT INTO samples (mint, sampled_at, market_cap)
+                INSERT INTO samples
+                (mint, sampled_at, market_cap)
                 VALUES (?, ?, ?)
             """, (mint, now, cap))
 
         db.commit()
+
+
+def get_history_and_activity(mint):
+
+    with get_db() as db:
+
+        rows = db.execute("""
+            SELECT sampled_at, market_cap
+            FROM samples
+            WHERE mint = ?
+            ORDER BY sampled_at DESC
+            LIMIT 30
+        """, (mint,)).fetchall()
+
+    history = [
+        round(float(row[1]), 2)
+        for row in reversed(rows)
+        if row[1] is not None
+    ]
+
+    if not rows:
+        return history, None, 0
+
+    newest_time = float(rows[0][0])
+    newest_cap = safe_number(rows[0][1])
+
+    last_change_time = None
+
+    if newest_cap is not None:
+
+        for sampled_at, cap_value in rows[1:]:
+
+            old_cap = safe_number(cap_value)
+
+            if old_cap is None:
+                continue
+
+            difference = abs(old_cap - newest_cap)
+
+            threshold = max(
+                0.01,
+                abs(newest_cap) * 0.000001
+            )
+
+            if difference > threshold:
+                last_change_time = newest_time
+                break
+
+    if last_change_time is None:
+        last_change_time = float(rows[-1][0])
+
+    inactive_seconds = max(
+        0,
+        int(time.time() - last_change_time)
+    )
+
+    return history, last_change_time, inactive_seconds
 
 
 # =====================================================
@@ -136,9 +223,11 @@ def save_observation(coin):
 # =====================================================
 
 def calculate_score(mint, created):
+
     now = time.time()
 
     with get_db() as db:
+
         observation = db.execute("""
             SELECT first_seen, observation_count
             FROM observations
@@ -157,12 +246,17 @@ def calculate_score(mint, created):
         return None
 
     first_seen, observation_count = observation
-    observation_age = max(0, int(now - first_seen))
+
+    observation_age = max(
+        0,
+        int(now - first_seen)
+    )
 
     samples.reverse()
 
     caps = [
-        row[1] for row in samples
+        row[1]
+        for row in samples
         if row[1] is not None and row[1] > 0
     ]
 
@@ -178,6 +272,7 @@ def calculate_score(mint, created):
     drawdown_pct = 0
 
     if count >= 2:
+
         first_cap = caps[0]
         last_cap = caps[-1]
 
@@ -185,7 +280,10 @@ def calculate_score(mint, created):
             (last_cap - first_cap) / first_cap
         ) * 100
 
-        growth_score = min(25, max(0, growth_pct * 0.5))
+        growth_score = min(
+            25,
+            max(0, growth_pct * 0.5)
+        )
 
         previous_cap = caps[-2]
 
@@ -193,7 +291,10 @@ def calculate_score(mint, created):
             (last_cap - previous_cap) / previous_cap
         ) * 100
 
-        momentum_score = min(15, max(0, momentum_pct * 1.5))
+        momentum_score = min(
+            15,
+            max(0, momentum_pct * 1.5)
+        )
 
         positive_moves = sum(
             1 for i in range(1, count)
@@ -207,6 +308,7 @@ def calculate_score(mint, created):
         peak_cap = max(caps)
 
         if peak_cap > 0:
+
             drawdown_pct = (
                 (peak_cap - last_cap) / peak_cap
             ) * 100
@@ -228,6 +330,7 @@ def calculate_score(mint, created):
 
     if count < 5 or observation_age < 60:
         score = min(score, 49)
+
     elif count < 10 or observation_age < 180:
         score = min(score, 69)
 
@@ -235,25 +338,26 @@ def calculate_score(mint, created):
 
     coin_age = None
 
-    try:
-        if created:
-            timestamp = float(created)
+    created_seconds = timestamp_seconds(created)
 
-            if timestamp > 100000000000:
-                timestamp /= 1000
-
-            coin_age = max(0, int(now - timestamp))
-    except (ValueError, TypeError):
-        pass
+    if created_seconds:
+        coin_age = max(
+            0,
+            int(now - created_seconds)
+        )
 
     if count < 3:
         status = "VERİ BEKLENİYOR"
+
     elif score >= 80:
         status = "GÜÇLÜ ADAY"
+
     elif score >= 65:
         status = "YAKIN TAKİP"
+
     elif growth_pct < -5:
         status = "ZAYIFLIYOR"
+
     else:
         status = "İZLENİYOR"
 
@@ -270,10 +374,79 @@ def calculate_score(mint, created):
 
 
 # =====================================================
+# QUALITY FILTER
+# =====================================================
+
+def filter_coin(coin, inactive_seconds):
+
+    reasons = []
+
+    cap = safe_number(coin.get("market_cap"))
+
+    if cap is None or cap <= 0:
+
+        reasons.append("Market cap verisi yok")
+
+    elif cap < MIN_MARKET_CAP_USD:
+
+        reasons.append(
+            f"Market cap düşük (minimum ${MIN_MARKET_CAP_USD:,.0f})"
+        )
+
+    observation_age = int(
+        coin.get("age_seconds") or 0
+    )
+
+    if observation_age < MIN_OBSERVATION_SECONDS:
+
+        reasons.append(
+            f"Yeterli gözlem yok ({observation_age}/{MIN_OBSERVATION_SECONDS} sn)"
+        )
+
+    last_trade = timestamp_seconds(
+        coin.get("last_trade_timestamp")
+    )
+
+    if last_trade:
+
+        trade_age = max(
+            0,
+            int(time.time() - last_trade)
+        )
+
+        coin["last_trade_age_seconds"] = trade_age
+
+        if trade_age > MAX_INACTIVE_SECONDS:
+
+            reasons.append(
+                f"Son işlem eski ({trade_age} sn)"
+            )
+
+    else:
+
+        coin["last_trade_age_seconds"] = None
+
+        if (
+            observation_age >= STATIC_CAP_SECONDS
+            and inactive_seconds >= STATIC_CAP_SECONDS
+        ):
+
+            reasons.append(
+                f"Market cap {inactive_seconds} sn değişmedi"
+            )
+
+    coin["inactive_seconds"] = inactive_seconds
+    coin["filter_reason"] = " · ".join(reasons)
+
+    return reasons
+
+
+# =====================================================
 # SCAN ENGINE
 # =====================================================
 
 def get_scan_data():
+
     response = requests.get(
         PUMP_API,
         params={
@@ -283,19 +456,26 @@ def get_scan_data():
             "order": "DESC",
             "includeNsfw": "false"
         },
-        headers={"User-Agent": "Mozilla/5.0"},
+        headers={
+            "User-Agent": "Mozilla/5.0"
+        },
         timeout=20
     )
 
     response.raise_for_status()
+
     coins = response.json()
 
     if not isinstance(coins, list):
-        raise ValueError("Pump.fun beklenmeyen veri döndürdü")
+        raise ValueError(
+            "Pump.fun beklenmeyen veri döndürdü"
+        )
 
-    results = []
+    eligible = []
+    filtered = []
 
     for coin in coins:
+
         mint = coin.get("mint")
 
         if not mint:
@@ -311,22 +491,11 @@ def get_scan_data():
         if metrics is None:
             continue
 
-        with get_db() as db:
-            history_rows = db.execute("""
-                SELECT market_cap
-                FROM samples
-                WHERE mint = ?
-                ORDER BY sampled_at DESC
-                LIMIT 20
-            """, (mint,)).fetchall()
+        history, last_change_time, inactive_seconds = (
+            get_history_and_activity(mint)
+        )
 
-        history = [
-            round(float(row[0]), 2)
-            for row in reversed(history_rows)
-            if row[0] is not None
-        ]
-
-        results.append({
+        item = {
             "name": coin.get("name") or "İsimsiz Token",
             "symbol": coin.get("symbol") or "N/A",
             "mint": mint,
@@ -334,23 +503,60 @@ def get_scan_data():
                 coin.get("usd_market_cap")
             ),
             "created": coin.get("created_timestamp"),
+            "last_trade_timestamp": coin.get(
+                "last_trade_timestamp"
+            ),
             "history": history,
             **metrics
-        })
+        }
 
-    results.sort(
+        reasons = filter_coin(
+            item,
+            inactive_seconds
+        )
+
+        if reasons:
+
+            item["status"] = "FİLTRELENDİ"
+            filtered.append(item)
+
+        else:
+
+            eligible.append(item)
+
+    eligible.sort(
         key=lambda x: x["score"],
         reverse=True
     )
 
-    for index, coin in enumerate(results):
+    filtered.sort(
+        key=lambda x: x.get("market_cap") or 0,
+        reverse=True
+    )
+
+    for index, coin in enumerate(eligible):
+
         coin["rank"] = index + 1
         coin["top_candidate"] = index < 5
 
+    for index, coin in enumerate(filtered):
+        coin["rank"] = index + 1
+
     return {
-        "total": len(results),
-        "top_candidates": results[:5],
-        "coins": results
+        "total": len(eligible),
+        "scanned_total": len(eligible) + len(filtered),
+        "filtered_count": len(filtered),
+
+        "filter_settings": {
+            "min_market_cap_usd": MIN_MARKET_CAP_USD,
+            "min_observation_seconds": MIN_OBSERVATION_SECONDS,
+            "max_inactive_seconds": MAX_INACTIVE_SECONDS,
+            "static_cap_seconds": STATIC_CAP_SECONDS
+        },
+
+        "top_candidates": eligible[:5],
+        "coins": eligible,
+        "filtered_coins": filtered
     }
 
 
@@ -359,6 +565,7 @@ def get_scan_data():
 # =====================================================
 
 def analyze_with_groq(candidates):
+
     api_key = os.environ.get("GROQ_API_KEY")
 
     if not api_key:
@@ -367,6 +574,7 @@ def analyze_with_groq(candidates):
     compact_candidates = []
 
     for coin in candidates:
+
         compact_candidates.append({
             "name": coin.get("name"),
             "symbol": coin.get("symbol"),
@@ -379,6 +587,8 @@ def analyze_with_groq(candidates):
             "observations": coin.get("observations"),
             "age_seconds": coin.get("age_seconds"),
             "coin_age_seconds": coin.get("coin_age_seconds"),
+            "inactive_seconds": coin.get("inactive_seconds"),
+            "last_trade_age_seconds": coin.get("last_trade_age_seconds"),
             "status": coin.get("status"),
             "history": coin.get("history", [])
         })
@@ -386,82 +596,50 @@ def analyze_with_groq(candidates):
     system_prompt = """
 Sen PUMP HUNTER AI isimli Solana token analiz motorusun.
 
-GÖREVİN:
-Sana verilen coinleri tek tek analiz et.
-Her coin için kendi verilerine göre değerlendirme yap.
+Coinleri sayısal verilerine göre ayrı ayrı değerlendir.
 
-ÇOK ÖNEMLİ KURALLAR:
+Market cap, büyüme, momentum, düşüş,
+gözlem sayısı ve hareketsizlik süresini birlikte incele.
 
-1. Bir coinin ismini veya projesini tanımıyor olman,
-onu analiz edemeyeceğin anlamına GELMEZ.
+Veri azsa bunu risk olarak belirt.
 
-2. Hiçbir coine sırf yeni, bilinmeyen veya popüler
-olmayan bir isim taşıdığı için "bilinmeyen coin" deme.
+Olmayan holder, hacim veya işlem sayısı bilgisi uydurma.
 
-3. Proje hakkında harici bilgiye sahip değilsen bunu
-analizin merkezine koyma. Elindeki sayısal verileri kullan.
+Kesin yükseliş, garanti veya fiyat tahmini verme.
 
-4. Market cap, growth_pct, momentum_pct, drawdown_pct,
-score, observations ve history değerlerini birlikte değerlendir.
+Alım veya satım emri verme.
+Sistem yalnızca PAPER / OBSERVATION modundadır.
 
-5. Growth pozitifse büyümeyi, momentum pozitifse son
-hareketin hızlandığını dikkate al.
+Her coin için mint adresini aynen döndür.
 
-6. Drawdown yüksekse zirveden düşüş riskini dikkate al.
-
-7. Veri sayısı azsa erken aşama ve yetersiz veri riskini belirt.
-Yetersiz veri olması coini otomatik olarak AVOID yapmaz.
-
-8. Yüksek puan kesin yükseliş anlamına gelmez.
-Kesin kazanç, garanti veya fiyat tahmini verme.
-
-9. Sadece verilen verilere dayan. Olmayan bilgileri uydurma.
-
-10. Her coin için verilen mint adresini aynen geri döndür.
-Mint adresini değiştirme, kısaltma veya başka coinle eşleştirme.
-
-11. Her coin için ayrı ve gerçek verilere dayalı açıklama yaz.
-Bütün coinlere aynı açıklamayı verme.
-
-12. Alım veya satım emri verme.
-Bu sistem yalnızca gözlem ve PAPER analiz içindir.
-
-VERDİCT:
-WATCH = Takip edilmeye değer.
-CAUTION = Riskleri yüksek, dikkatli izlenmeli.
-AVOID = Mevcut veriler zayıf veya riskler belirgin.
-
-Sadece geçerli JSON döndür. Markdown kullanma.
-
-JSON biçimi:
+Sadece geçerli JSON döndür.
+Markdown kullanma.
 
 {
   "summary": "Genel değerlendirme",
   "coins": [
     {
-      "mint": "verilen mint adresi",
+      "mint": "mint adresi",
       "ai_score": 50,
       "verdict": "WATCH",
-      "reason": "Sayısal verilere dayalı açıklama",
-      "risks": ["Risk 1", "Risk 2"]
+      "reason": "Veriye dayalı açıklama",
+      "risks": ["Risk 1"]
     }
   ]
 }
 
-Kurallar:
-- Her coin mutlaka sonuç listesinde bulunmalı.
-- ai_score 0-100 arasında tam sayı olmalı.
-- verdict sadece WATCH, CAUTION veya AVOID olabilir.
-- Bilinmeyen coin şeklinde genel cevap verme.
-- JSON dışında hiçbir metin yazma.
+ai_score 0-100 tam sayı.
+verdict yalnızca WATCH, CAUTION veya AVOID.
+Her coin sonuç listesinde bulunmalı.
 """
 
     user_prompt = (
-        "Aşağıdaki coinlerin tamamını ayrı ayrı analiz et. "
-        "İsimlerini tanımaman analiz yapmana engel değildir. "
-        "Sayısal verilere göre değerlendir ve her mint adresini "
-        "aynen koru:\n\n"
-        + json.dumps(compact_candidates, ensure_ascii=False)
+        "Aşağıdaki filtrelerden geçmiş adayları ayrı ayrı analiz et. "
+        "Veri olmayan alanları uydurma ve mint adreslerini aynen koru:\n\n"
+        + json.dumps(
+            compact_candidates,
+            ensure_ascii=False
+        )
     )
 
     response = requests.post(
@@ -492,12 +670,16 @@ Kurallar:
     )
 
     if not response.ok:
+
         raise RuntimeError(
-            f"Groq HTTP {response.status_code}: {response.text[:500]}"
+            f"Groq HTTP {response.status_code}: "
+            f"{response.text[:500]}"
         )
 
     result = response.json()
+
     content = result["choices"][0]["message"]["content"]
+
     analysis = json.loads(content)
 
     if not isinstance(analysis, dict):
@@ -508,10 +690,10 @@ Kurallar:
     if not isinstance(ai_coins, list):
         ai_coins = []
 
-    # Grok sonuçlarını mint adresine göre eşleştir.
     ai_by_mint = {}
 
     for item in ai_coins:
+
         if not isinstance(item, dict):
             continue
 
@@ -520,48 +702,68 @@ Kurallar:
         if mint:
             ai_by_mint[str(mint)] = item
 
-    # Her adayın sonuçta bulunmasını garanti et.
     final_coins = []
 
     for coin in candidates:
+
         mint = coin.get("mint")
+
         ai = ai_by_mint.get(str(mint), {})
 
         try:
-            ai_score = int(ai.get("ai_score", coin.get("score", 0)))
-        except (ValueError, TypeError):
-            ai_score = int(coin.get("score", 0))
 
-        ai_score = max(0, min(100, ai_score))
-
-        verdict = str(ai.get("verdict", "WATCH")).upper()
-
-        if verdict not in ("WATCH", "CAUTION", "AVOID"):
-            verdict = "WATCH"
-
-        reason = ai.get("reason")
-
-        if not reason:
-            reason = (
-                f"Market cap: {coin.get('market_cap')}, "
-                f"büyüme: %{coin.get('growth_pct')}, "
-                f"momentum: %{coin.get('momentum_pct')}. "
-                "AI açıklaması alınamadı; sayısal veriler gösteriliyor."
+            ai_score = int(
+                ai.get(
+                    "ai_score",
+                    coin.get("score", 0)
+                )
             )
+
+        except (ValueError, TypeError):
+
+            ai_score = int(
+                coin.get("score", 0)
+            )
+
+        ai_score = max(
+            0,
+            min(100, ai_score)
+        )
+
+        verdict = str(
+            ai.get("verdict", "WATCH")
+        ).upper()
+
+        if verdict not in (
+            "WATCH",
+            "CAUTION",
+            "AVOID"
+        ):
+            verdict = "WATCH"
 
         risks = ai.get("risks", [])
 
         if not isinstance(risks, list):
-            risks = ["AI risk değerlendirmesi alınamadı."]
+            risks = [
+                "AI risk değerlendirmesi alınamadı."
+            ]
 
         final_coins.append({
+
             "name": coin.get("name"),
             "symbol": coin.get("symbol"),
             "mint": mint,
+
             "ai_score": ai_score,
             "verdict": verdict,
-            "reason": str(reason),
+
+            "reason": str(
+                ai.get("reason") or
+                "AI açıklaması alınamadı."
+            ),
+
             "risks": risks,
+
             "market_cap": coin.get("market_cap"),
             "score": coin.get("score"),
             "growth_pct": coin.get("growth_pct"),
@@ -582,7 +784,11 @@ Kurallar:
 
 @app.route("/")
 def home():
-    index_path = os.path.join(BASE_DIR, "index.html")
+
+    index_path = os.path.join(
+        BASE_DIR,
+        "index.html"
+    )
 
     if not os.path.isfile(index_path):
         return "HATA: index.html bulunamadi.", 500
@@ -592,17 +798,33 @@ def home():
 
 @app.route("/health")
 def health():
+
     return jsonify({
+
         "bot": "PUMP HUNTER AI",
         "status": "ONLINE",
         "mode": "PAPER ONLY",
-        "groq_configured": bool(os.environ.get("GROQ_API_KEY")),
-        "time": datetime.now(timezone.utc).isoformat()
+
+        "groq_configured": bool(
+            os.environ.get("GROQ_API_KEY")
+        ),
+
+        "filters": {
+            "min_market_cap_usd": MIN_MARKET_CAP_USD,
+            "min_observation_seconds": MIN_OBSERVATION_SECONDS,
+            "max_inactive_seconds": MAX_INACTIVE_SECONDS,
+            "static_cap_seconds": STATIC_CAP_SECONDS
+        },
+
+        "time": datetime.now(
+            timezone.utc
+        ).isoformat()
     })
 
 
 @app.route("/scan")
 def scan():
+
     try:
         return jsonify(get_scan_data())
 
@@ -616,18 +838,26 @@ def scan():
 
 @app.route("/ai-analysis", methods=["POST"])
 def ai_analysis():
+
     try:
+
         scan_data = get_scan_data()
-        candidates = scan_data.get("top_candidates", [])
+
+        candidates = scan_data.get(
+            "top_candidates",
+            []
+        )
 
         if not candidates:
+
             return jsonify({
-                "error": "Analiz için aday bulunamadı."
+                "error": "Filtrelerden geçen analiz adayı bulunamadı."
             }), 404
 
         analysis = analyze_with_groq(candidates)
 
         return jsonify({
+
             "status": "success",
             "model": GROQ_MODEL,
             "analyzed_count": len(candidates),
@@ -635,12 +865,20 @@ def ai_analysis():
         })
 
     except requests.RequestException as error:
+
         app.logger.exception("AI request error")
-        return jsonify({"error": str(error)}), 502
+
+        return jsonify({
+            "error": str(error)
+        }), 502
 
     except Exception as error:
+
         app.logger.exception("AI analysis error")
-        return jsonify({"error": str(error)}), 500
+
+        return jsonify({
+            "error": str(error)
+        }), 500
 
 
 # =====================================================
@@ -648,7 +886,10 @@ def ai_analysis():
 # =====================================================
 
 if __name__ == "__main__":
+
     app.run(
         host="0.0.0.0",
-        port=int(os.environ.get("PORT", 8080))
+        port=int(
+            os.environ.get("PORT", 8080)
+        )
     )
