@@ -1,6 +1,7 @@
 
 import os
 import time
+import json
 import sqlite3
 import requests
 
@@ -13,6 +14,8 @@ DB_PATH = os.path.join(BASE_DIR, "pump_hunter.db")
 app = Flask(__name__)
 
 PUMP_API = "https://frontend-api-v3.pump.fun/coins"
+GROQ_API = "https://api.groq.com/openai/v1/chat/completions"
+GROQ_MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-20b")
 
 
 # =====================================================
@@ -129,7 +132,7 @@ def save_observation(coin):
 
 
 # =====================================================
-# SCORING ENGINE V2
+# SCORING ENGINE
 # =====================================================
 
 def calculate_score(mint, created):
@@ -169,7 +172,6 @@ def calculate_score(mint, created):
     momentum_score = 0
     consistency_score = 0
     drawdown_score = 0
-    maturity_score = 0
 
     growth_pct = 0
     momentum_pct = 0
@@ -183,10 +185,7 @@ def calculate_score(mint, created):
             (last_cap - first_cap) / first_cap
         ) * 100
 
-        growth_score = min(
-            25,
-            max(0, growth_pct * 0.5)
-        )
+        growth_score = min(25, max(0, growth_pct * 0.5))
 
         previous_cap = caps[-2]
 
@@ -194,22 +193,16 @@ def calculate_score(mint, created):
             (last_cap - previous_cap) / previous_cap
         ) * 100
 
-        momentum_score = min(
-            15,
-            max(0, momentum_pct * 1.5)
+        momentum_score = min(15, max(0, momentum_pct * 1.5))
+
+        positive_moves = sum(
+            1 for i in range(1, count)
+            if caps[i] > caps[i - 1]
         )
 
-        positive_moves = 0
-        total_moves = count - 1
-
-        for i in range(1, count):
-            if caps[i] > caps[i - 1]:
-                positive_moves += 1
-
-        if total_moves > 0:
-            consistency_score = (
-                positive_moves / total_moves
-            ) * 20
+        consistency_score = (
+            positive_moves / (count - 1)
+        ) * 20
 
         peak_cap = max(caps)
 
@@ -233,16 +226,13 @@ def calculate_score(mint, created):
         + maturity_score
     ))
 
-    # Yeterli veri oluşmadan yüksek puan verme
     if count < 5 or observation_age < 60:
         score = min(score, 49)
-
     elif count < 10 or observation_age < 180:
         score = min(score, 69)
 
     score = max(0, min(100, score))
 
-    # Coinin gerçek oluşturulma yaşı
     coin_age = None
 
     try:
@@ -280,6 +270,201 @@ def calculate_score(mint, created):
 
 
 # =====================================================
+# SCAN ENGINE
+# =====================================================
+
+def get_scan_data():
+    response = requests.get(
+        PUMP_API,
+        params={
+            "offset": 0,
+            "limit": 50,
+            "sort": "created_timestamp",
+            "order": "DESC",
+            "includeNsfw": "false"
+        },
+        headers={"User-Agent": "Mozilla/5.0"},
+        timeout=20
+    )
+
+    response.raise_for_status()
+    coins = response.json()
+
+    if not isinstance(coins, list):
+        raise ValueError("Pump.fun beklenmeyen veri döndürdü")
+
+    results = []
+
+    for coin in coins:
+        mint = coin.get("mint")
+
+        if not mint:
+            continue
+
+        save_observation(coin)
+
+        metrics = calculate_score(
+            mint,
+            coin.get("created_timestamp")
+        )
+
+        if metrics is None:
+            continue
+
+        results.append({
+            "name": coin.get("name"),
+            "symbol": coin.get("symbol"),
+            "mint": mint,
+            "market_cap": safe_number(
+                coin.get("usd_market_cap")
+            ),
+            "created": coin.get("created_timestamp"),
+            **metrics
+        })
+
+    results.sort(
+        key=lambda x: x["score"],
+        reverse=True
+    )
+
+    for index, coin in enumerate(results):
+        coin["rank"] = index + 1
+        coin["top_candidate"] = index < 5
+
+    return {
+        "total": len(results),
+        "top_candidates": results[:5],
+        "coins": results
+    }
+
+
+# =====================================================
+# GROQ AI ANALYSIS
+# =====================================================
+
+def analyze_with_groq(candidates):
+    api_key = os.environ.get("GROQ_API_KEY")
+
+    if not api_key:
+        raise ValueError(
+            "GROQ_API_KEY Render ortam değişkenlerinde bulunamadı."
+        )
+
+    if not candidates:
+        raise ValueError("Analiz edilecek aday bulunamadı.")
+
+    compact_candidates = []
+
+    for coin in candidates:
+        compact_candidates.append({
+            "name": coin.get("name"),
+            "symbol": coin.get("symbol"),
+            "mint": coin.get("mint"),
+            "market_cap": coin.get("market_cap"),
+            "score": coin.get("score"),
+            "growth_pct": coin.get("growth_pct"),
+            "momentum_pct": coin.get("momentum_pct"),
+            "drawdown_pct": coin.get("drawdown_pct"),
+            "observations": coin.get("observations"),
+            "coin_age_seconds": coin.get("coin_age_seconds"),
+            "status": coin.get("status")
+        })
+
+    system_prompt = """
+Sen PUMP HUNTER AI isimli bir Solana token gözlem sisteminin
+analiz motorusun.
+
+Sana verilen coin verilerini incele.
+
+Şunları değerlendir:
+- Fiyat/market cap momentumu
+- Büyüme ve geri çekilme
+- Veri miktarının yeterliliği
+- Ani ve şüpheli hareket ihtimali
+- Erken aşama riskleri
+
+ÖNEMLİ:
+- Yalnızca verilen verilere dayan.
+- Bilmediğin bilgileri uydurma.
+- Verisi az olan coinlere aşırı güven verme.
+- Yüksek puanı kesin yükseliş olarak yorumlama.
+- Hiçbir alım veya satım emri verme.
+- Bu sistem yalnızca gözlem ve paper analiz içindir.
+
+Sadece geçerli JSON döndür.
+
+JSON yapısı:
+{
+  "summary": "Genel değerlendirme",
+  "coins": [
+    {
+      "mint": "coin mint adresi",
+      "ai_score": 0,
+      "verdict": "WATCH",
+      "reason": "Kısa açıklama",
+      "risks": ["Risk 1", "Risk 2"]
+    }
+  ]
+}
+
+verdict sadece WATCH, CAUTION veya AVOID olabilir.
+ai_score 0 ile 100 arasında tam sayı olmalıdır.
+"""
+
+    payload = {
+        "model": GROQ_MODEL,
+        "messages": [
+            {
+                "role": "system",
+                "content": system_prompt
+            },
+            {
+                "role": "user",
+                "content": json.dumps(
+                    compact_candidates,
+                    ensure_ascii=False
+                )
+            }
+        ],
+        "temperature": 0.2,
+        "max_completion_tokens": 1800,
+        "response_format": {
+            "type": "json_object"
+        }
+    }
+
+    response = requests.post(
+        GROQ_API,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json"
+        },
+        json=payload,
+        timeout=60
+    )
+
+    if not response.ok:
+        raise RuntimeError(
+            f"Groq HTTP {response.status_code}: "
+            f"{response.text[:500]}"
+        )
+
+    result = response.json()
+
+    content = result["choices"][0]["message"]["content"]
+
+    analysis = json.loads(content)
+
+    if not isinstance(analysis, dict):
+        raise ValueError("Groq geçersiz JSON döndürdü.")
+
+    if not isinstance(analysis.get("coins"), list):
+        raise ValueError("Groq analiz formatı beklenenden farklı.")
+
+    return analysis
+
+
+# =====================================================
 # HOME
 # =====================================================
 
@@ -303,6 +488,9 @@ def health():
         "bot": "PUMP HUNTER AI",
         "status": "ONLINE",
         "mode": "PAPER ONLY",
+        "groq_configured": bool(
+            os.environ.get("GROQ_API_KEY")
+        ),
         "time": datetime.now(timezone.utc).isoformat()
     })
 
@@ -314,70 +502,7 @@ def health():
 @app.route("/scan")
 def scan():
     try:
-        response = requests.get(
-            PUMP_API,
-            params={
-                "offset": 0,
-                "limit": 50,
-                "sort": "created_timestamp",
-                "order": "DESC",
-                "includeNsfw": "false"
-            },
-            headers={"User-Agent": "Mozilla/5.0"},
-            timeout=20
-        )
-
-        response.raise_for_status()
-        coins = response.json()
-
-        if not isinstance(coins, list):
-            return jsonify({
-                "error": "Pump.fun beklenmeyen veri döndürdü"
-            }), 502
-
-        results = []
-
-        for coin in coins:
-            mint = coin.get("mint")
-
-            if not mint:
-                continue
-
-            save_observation(coin)
-
-            metrics = calculate_score(
-                mint,
-                coin.get("created_timestamp")
-            )
-
-            if metrics is None:
-                continue
-
-            results.append({
-                "name": coin.get("name"),
-                "symbol": coin.get("symbol"),
-                "mint": mint,
-                "market_cap": safe_number(
-                    coin.get("usd_market_cap")
-                ),
-                "created": coin.get("created_timestamp"),
-                **metrics
-            })
-
-        results.sort(
-            key=lambda x: x["score"],
-            reverse=True
-        )
-
-        for index, coin in enumerate(results):
-            coin["rank"] = index + 1
-            coin["top_candidate"] = index < 5
-
-        return jsonify({
-            "total": len(results),
-            "top_candidates": results[:5],
-            "coins": results
-        })
+        return jsonify(get_scan_data())
 
     except requests.RequestException as error:
         return jsonify({"error": str(error)}), 502
@@ -385,6 +510,44 @@ def scan():
     except Exception as error:
         app.logger.exception("Scan error")
         return jsonify({"error": str(error)}), 500
+
+
+# =====================================================
+# GROQ ENDPOINT
+# =====================================================
+
+@app.route("/ai-analysis", methods=["POST"])
+def ai_analysis():
+    try:
+        scan_data = get_scan_data()
+
+        candidates = scan_data.get("top_candidates", [])
+
+        if not candidates:
+            return jsonify({
+                "error": "Analiz için aday bulunamadı."
+            }), 404
+
+        analysis = analyze_with_groq(candidates)
+
+        return jsonify({
+            "status": "success",
+            "model": GROQ_MODEL,
+            "analyzed_count": len(candidates),
+            "analysis": analysis
+        })
+
+    except requests.RequestException as error:
+        app.logger.exception("Groq request error")
+        return jsonify({
+            "error": f"Bağlantı hatası: {str(error)}"
+        }), 502
+
+    except Exception as error:
+        app.logger.exception("AI analysis error")
+        return jsonify({
+            "error": str(error)
+        }), 500
 
 
 # =====================================================
