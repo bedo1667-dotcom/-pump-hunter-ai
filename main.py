@@ -1,31 +1,45 @@
 
 import os
-import time
 import requests
 from datetime import datetime
-from flask import Flask, jsonify
+from flask import Flask, jsonify, send_from_directory
 
 app = Flask(__name__)
 
 PUMP_API = "https://frontend-api-v3.pump.fun/coins"
 
-def scan_coins():
+@app.route("/")
+def home():
+    return send_from_directory(".", "index.html")
+
+@app.route("/health")
+def health():
+    return jsonify({
+        "bot": "PUMP HUNTER AI",
+        "status": "ONLINE",
+        "time": datetime.utcnow().isoformat()
+    })
+
+@app.route("/scan")
+def scan():
     try:
         response = requests.get(
             PUMP_API,
             params={
                 "offset": 0,
-                "limit": 30,
+                "limit": 50,
                 "sort": "created_timestamp",
                 "order": "DESC",
                 "includeNsfw": "false"
             },
-            timeout=15
+            timeout=20
         )
+
         response.raise_for_status()
         coins = response.json()
 
         results = []
+
         for coin in coins:
             results.append({
                 "name": coin.get("name"),
@@ -36,22 +50,10 @@ def scan_coins():
                 "status": "OBSERVING"
             })
 
-        return results
+        return jsonify(results)
 
     except Exception as error:
-        return {"error": str(error)}
-
-@app.route("/")
-def home():
-    return jsonify({
-        "bot": "PUMP HUNTER AI",
-        "status": "ONLINE",
-        "time": datetime.utcnow().isoformat()
-    })
-
-@app.route("/scan")
-def scan():
-    return jsonify(scan_coins())
+        return jsonify({"error": str(error)}), 502
 
 if __name__ == "__main__":
     app.run(
