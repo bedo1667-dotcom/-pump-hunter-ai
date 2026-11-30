@@ -1,24 +1,29 @@
 
 import os
 import requests
-from datetime import datetime
+from datetime import datetime, timezone
 from flask import Flask, jsonify, send_from_directory
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 app = Flask(__name__)
 
 PUMP_API = "https://frontend-api-v3.pump.fun/coins"
 
+
 @app.route("/")
 def home():
-    return send_from_directory(".", "index.html")
+    return send_from_directory(BASE_DIR, "index.html")
+
 
 @app.route("/health")
 def health():
     return jsonify({
         "bot": "PUMP HUNTER AI",
         "status": "ONLINE",
-        "time": datetime.utcnow().isoformat()
+        "time": datetime.now(timezone.utc).isoformat()
     })
+
 
 @app.route("/scan")
 def scan():
@@ -53,7 +58,10 @@ def scan():
         return jsonify(results)
 
     except Exception as error:
-        return jsonify({"error": str(error)}), 502
+        return jsonify({
+            "error": str(error)
+        }), 502
+
 
 if __name__ == "__main__":
     app.run(
