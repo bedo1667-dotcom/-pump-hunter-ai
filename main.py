@@ -2,22 +2,24 @@
 import os
 import requests
 from datetime import datetime, timezone
-from flask import Flask, jsonify, send_from_directory
+from flask import Flask, jsonify, send_file
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-
 app = Flask(__name__)
 
 PUMP_API = "https://frontend-api-v3.pump.fun/coins"
 
 
-# ANA SAYFA - TEK HOME FONKSİYONU
 @app.route("/")
 def home():
-    return send_from_directory(BASE_DIR, "index.html")
+    index_path = os.path.join(BASE_DIR, "index.html")
+
+    if not os.path.isfile(index_path):
+        return "HATA: index.html dosyasi Render ortaminda bulunamadi.", 500
+
+    return send_file(index_path)
 
 
-# SUNUCU KONTROLÜ
 @app.route("/health")
 def health():
     return jsonify({
@@ -27,7 +29,6 @@ def health():
     })
 
 
-# PUMP.FUN COIN TARAMA
 @app.route("/scan")
 def scan():
     try:
@@ -40,9 +41,7 @@ def scan():
                 "order": "DESC",
                 "includeNsfw": "false"
             },
-            headers={
-                "User-Agent": "Mozilla/5.0"
-            },
+            headers={"User-Agent": "Mozilla/5.0"},
             timeout=20
         )
 
@@ -50,9 +49,7 @@ def scan():
         coins = response.json()
 
         if not isinstance(coins, list):
-            return jsonify({
-                "error": "Pump.fun beklenmeyen veri döndürdü"
-            }), 502
+            return jsonify({"error": "Pump.fun beklenmeyen veri döndürdü"}), 502
 
         results = []
 
@@ -69,19 +66,13 @@ def scan():
         return jsonify(results)
 
     except requests.RequestException as error:
-        return jsonify({
-            "error": str(error)
-        }), 502
+        return jsonify({"error": str(error)}), 502
 
     except Exception as error:
         app.logger.exception("Scan error")
-
-        return jsonify({
-            "error": str(error)
-        }), 500
+        return jsonify({"error": str(error)}), 500
 
 
-# UYGULAMAYI BAŞLAT
 if __name__ == "__main__":
     app.run(
         host="0.0.0.0",
