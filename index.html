@@ -9,39 +9,41 @@
 
 <style>
 *{box-sizing:border-box}
-body{
- margin:0;background:#080d16;color:#e8eef8;
- font-family:Arial,sans-serif;padding:16px
-}
+body{margin:0;background:#080d16;color:#e8eef8;font-family:Arial,sans-serif;padding:16px}
 .container{max-width:1100px;margin:auto}
-header{display:flex;justify-content:space-between;
- align-items:center;flex-wrap:wrap;gap:12px}
+header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
 h1{font-size:25px;margin:8px 0;color:#50f5a0}
 .sub{color:#8996aa;font-size:12px}
 .status{color:#50f5a0;font-size:12px}
-.cards{display:grid;grid-template-columns:repeat(3,1fr);
- gap:10px;margin:22px 0}
-.card{background:#111b2a;border:1px solid #233149;
- border-radius:12px;padding:15px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:22px 0}
+.card{background:#111b2a;border:1px solid #233149;border-radius:12px;padding:15px}
 .card small{color:#8996aa}
 .card strong{display:block;font-size:23px;margin-top:9px}
-.panel{background:#111b2a;border:1px solid #233149;
- border-radius:12px;padding:15px;margin-bottom:15px}
+.panel{background:#111b2a;border:1px solid #233149;border-radius:12px;padding:15px;margin-bottom:15px}
 .panel h2{font-size:17px;margin:0 0 14px}
-button{background:#35df91;color:#06140d;border:0;
- border-radius:8px;padding:11px 16px;font-weight:bold}
+button{background:#35df91;color:#06140d;border:0;border-radius:8px;padding:11px 16px;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.5;cursor:wait}
+.ai-button{background:#50a8ff;color:#06111d;margin-bottom:12px}
 .tablewrap{overflow-x:auto}
 table{width:100%;border-collapse:collapse;min-width:550px}
-th,td{text-align:left;padding:12px 9px;
- border-bottom:1px solid #263349;font-size:13px}
+th,td{text-align:left;padding:12px 9px;border-bottom:1px solid #263349;font-size:13px}
 th{color:#8996aa;font-size:11px}
 .symbol{color:#50f5a0;font-weight:bold}
 .cap{font-variant-numeric:tabular-nums}
-.tag{color:#50f5a0;background:#123426;
- padding:5px 8px;border-radius:6px;font-size:11px}
-#message{color:#8996aa;font-size:13px;margin-top:12px}
-footer{color:#66758a;font-size:11px;text-align:center;
- padding:20px}
+.tag{color:#50f5a0;background:#123426;padding:5px 8px;border-radius:6px;font-size:11px}
+#message,#aiMessage{color:#8996aa;font-size:13px;margin-top:12px}
+.ai-result{background:#0b1421;border:1px solid #263b55;border-radius:9px;padding:13px;margin-top:12px}
+.ai-result h3{margin:0 0 9px;font-size:15px;color:#50f5a0}
+.ai-coin{border-top:1px solid #263349;padding:12px 0}
+.ai-coin:first-child{border-top:0}
+.ai-coin strong{font-size:14px}
+.ai-score{font-size:20px;font-weight:bold;color:#50f5a0;margin:7px 0}
+.verdict{display:inline-block;padding:5px 8px;border-radius:5px;font-size:11px;font-weight:bold;margin:5px 0}
+.WATCH{background:#123426;color:#50f5a0}
+.CAUTION{background:#493719;color:#ffd36a}
+.AVOID{background:#481e29;color:#ff8797}
+.ai-detail{font-size:12px;color:#aebbd0;line-height:1.5;margin-top:5px;overflow-wrap:anywhere}
+footer{color:#66758a;font-size:11px;text-align:center;padding:20px}
 @media(max-width:600px){
  body{padding:11px}
  .cards{grid-template-columns:repeat(2,1fr)}
@@ -97,24 +99,32 @@ footer{color:#66758a;font-size:11px;text-align:center;
 </div>
 
 <div class="panel">
- <h2>🧠 AI ANALİZ MERKEZİ</h2>
- <div class="sub">
-  AI analiz motoru henüz devreye alınmadı.
-  Bir sonraki aşamada Groq bağlantısı kurulacak.
+ <h2>🧠 GROQ AI ANALİZ MERKEZİ</h2>
+ <div class="sub" style="margin-bottom:13px">
+  İlk 5 aday Groq yapay zekâ tarafından incelenir.
+  Analiz yalnızca gözlem amaçlıdır.
  </div>
+
+ <button class="ai-button" id="aiButton" onclick="analyzeAI()">
+  🧠 GROQ ANALİZ ET
+ </button>
+
+ <div id="aiMessage">Analiz başlatılmayı bekliyor...</div>
+ <div id="aiResults"></div>
 </div>
 
 <div class="panel">
  <h2>💰 SANAL PORTFÖY</h2>
  <div class="sub">
-  Gerçek işlem yapılmıyor. Sanal işlem motoru
-  sonraki aşamada kurulacak.
+  Gerçek işlem yapılmıyor. Sistem yalnızca coinleri gözlemler
+  ve yapay zekâ analizi sunar.
  </div>
 </div>
 
 <footer>
- PUMP HUNTER AI · PAPER TRADING ONLY
+ PUMP HUNTER AI · PAPER / OBSERVATION ONLY
 </footer>
+
 </div>
 
 <script>
@@ -125,29 +135,35 @@ async function scan(){
 
  try{
   const response=await fetch("/scan");
-  if(!response.ok) throw new Error("Sunucu hatası: "+response.status);
   const data=await response.json();
-  if(!Array.isArray(data)) throw new Error(data.error || "Geçersiz veri");
 
-  document.getElementById("total").textContent=data.length;
+  if(!response.ok) throw new Error(data.error || "Sunucu hatası");
+  if(!Array.isArray(data.coins)) throw new Error("Geçersiz tarama verisi");
+
+  document.getElementById("total").textContent=data.total ?? data.coins.length;
   tbody.innerHTML="";
 
-  data.forEach(coin=>{
+  data.coins.forEach(coin=>{
    const tr=document.createElement("tr");
+
    const name=document.createElement("td");
    name.textContent=coin.name || "-";
+
    const symbol=document.createElement("td");
    symbol.textContent=coin.symbol || "-";
    symbol.className="symbol";
+
    const cap=document.createElement("td");
    cap.textContent=coin.market_cap==null ? "-" :
     "$"+Number(coin.market_cap).toLocaleString("en-US",{maximumFractionDigits:0});
    cap.className="cap";
+
    const status=document.createElement("td");
    const tag=document.createElement("span");
    tag.className="tag";
    tag.textContent=coin.status || "OBSERVING";
    status.appendChild(tag);
+
    [name,symbol,cap,status].forEach(td=>tr.appendChild(td));
    tbody.appendChild(tr);
   });
@@ -155,6 +171,106 @@ async function scan(){
   message.textContent="Son güncelleme: "+new Date().toLocaleTimeString("tr-TR");
  }catch(error){
   message.textContent="Hata: "+error.message;
+ }
+}
+
+async function analyzeAI(){
+ const button=document.getElementById("aiButton");
+ const message=document.getElementById("aiMessage");
+ const results=document.getElementById("aiResults");
+
+ button.disabled=true;
+ button.textContent="⏳ GROQ ANALİZ EDİYOR...";
+ message.textContent="İlk 5 aday Groq'a gönderiliyor...";
+ results.innerHTML="";
+
+ try{
+  const response=await fetch("/ai-analysis",{method:"POST"});
+  const data=await response.json();
+
+  if(!response.ok) throw new Error(data.error || "AI analiz hatası");
+
+  const analysis=data.analysis;
+
+  if(!analysis || !Array.isArray(analysis.coins)){
+   throw new Error("AI yanıt formatı geçersiz.");
+  }
+
+  message.textContent=
+   "✓ Analiz tamamlandı · Model: "+data.model+
+   " · İncelenen aday: "+data.analyzed_count;
+
+  const summary=document.createElement("div");
+  summary.className="ai-result";
+
+  const heading=document.createElement("h3");
+  heading.textContent="📊 GENEL DEĞERLENDİRME";
+  summary.appendChild(heading);
+
+  const summaryText=document.createElement("div");
+  summaryText.className="ai-detail";
+  summaryText.textContent=analysis.summary || "Genel değerlendirme bulunamadı.";
+  summary.appendChild(summaryText);
+
+  results.appendChild(summary);
+
+  const list=document.createElement("div");
+  list.className="ai-result";
+
+  const listHeading=document.createElement("h3");
+  listHeading.textContent="🎯 COIN BAZLI AI ANALİZİ";
+  list.appendChild(listHeading);
+
+  analysis.coins.forEach(coin=>{
+   const item=document.createElement("div");
+   item.className="ai-coin";
+
+   const name=document.createElement("strong");
+   name.textContent=(coin.symbol || coin.name || "Bilinmeyen coin");
+   item.appendChild(name);
+
+   const score=document.createElement("div");
+   score.className="ai-score";
+   const numericScore=Number(coin.ai_score);
+   score.textContent="AI PUANI: "+
+    (Number.isFinite(numericScore) ?
+    Math.max(0,Math.min(100,numericScore)) : "-")+"/100";
+   item.appendChild(score);
+
+   const verdict=document.createElement("span");
+   const allowed=["WATCH","CAUTION","AVOID"];
+   const decision=allowed.includes(coin.verdict) ? coin.verdict : "CAUTION";
+   verdict.className="verdict "+decision;
+   verdict.textContent=decision;
+   item.appendChild(verdict);
+
+   const reason=document.createElement("div");
+   reason.className="ai-detail";
+   reason.textContent="Değerlendirme: "+(coin.reason || "Açıklama yok");
+   item.appendChild(reason);
+
+   if(Array.isArray(coin.risks) && coin.risks.length){
+    const risks=document.createElement("div");
+    risks.className="ai-detail";
+    risks.textContent="⚠️ Riskler: "+coin.risks.join(" · ");
+    item.appendChild(risks);
+   }
+
+   const mint=document.createElement("div");
+   mint.className="ai-detail";
+   mint.textContent="Mint: "+(coin.mint || "-");
+   item.appendChild(mint);
+
+   list.appendChild(item);
+  });
+
+  results.appendChild(list);
+
+ }catch(error){
+  message.textContent="❌ AI Hatası: "+error.message;
+ }finally{
+  button.disabled=false;
+  button.textContent="🧠 GROQ ANALİZ ET";
  }
 }
 
