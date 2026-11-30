@@ -311,6 +311,21 @@ def get_scan_data():
         if metrics is None:
             continue
 
+        with get_db() as db:
+            history_rows = db.execute("""
+                SELECT market_cap
+                FROM samples
+                WHERE mint = ?
+                ORDER BY sampled_at DESC
+                LIMIT 20
+            """, (mint,)).fetchall()
+
+        history = [
+            round(float(row[0]), 2)
+            for row in reversed(history_rows)
+            if row[0] is not None
+        ]
+
         results.append({
             "name": coin.get("name"),
             "symbol": coin.get("symbol"),
@@ -319,6 +334,7 @@ def get_scan_data():
                 coin.get("usd_market_cap")
             ),
             "created": coin.get("created_timestamp"),
+            "history": history,
             **metrics
         })
 
@@ -339,19 +355,14 @@ def get_scan_data():
 
 
 # =====================================================
-# GROQ AI ANALYSIS
+# GROQ AI
 # =====================================================
 
 def analyze_with_groq(candidates):
     api_key = os.environ.get("GROQ_API_KEY")
 
     if not api_key:
-        raise ValueError(
-            "GROQ_API_KEY Render ortam değişkenlerinde bulunamadı."
-        )
-
-    if not candidates:
-        raise ValueError("Analiz edilecek aday bulunamadı.")
+        raise ValueError("GROQ_API_KEY bulunamadı.")
 
     compact_candidates = []
 
@@ -371,67 +382,35 @@ def analyze_with_groq(candidates):
         })
 
     system_prompt = """
-Sen PUMP HUNTER AI isimli bir Solana token gözlem sisteminin
-analiz motorusun.
+Sen PUMP HUNTER AI analiz motorusun.
 
-Sana verilen coin verilerini incele.
+Verilen Solana coin verilerini incele.
+Büyüme, momentum, düşüş, veri miktarı ve erken aşama
+risklerini değerlendir.
 
-Şunları değerlendir:
-- Fiyat/market cap momentumu
-- Büyüme ve geri çekilme
-- Veri miktarının yeterliliği
-- Ani ve şüpheli hareket ihtimali
-- Erken aşama riskleri
+Sadece verilen verilere dayan.
+Bilinmeyen bilgileri uydurma.
+Yüksek puanı kesin yükseliş olarak yorumlama.
+Alım veya satım emri verme.
+Sistem yalnızca gözlem ve paper analiz içindir.
 
-ÖNEMLİ:
-- Yalnızca verilen verilere dayan.
-- Bilmediğin bilgileri uydurma.
-- Verisi az olan coinlere aşırı güven verme.
-- Yüksek puanı kesin yükseliş olarak yorumlama.
-- Hiçbir alım veya satım emri verme.
-- Bu sistem yalnızca gözlem ve paper analiz içindir.
-
-Sadece geçerli JSON döndür.
-
-JSON yapısı:
+Sadece JSON döndür:
 {
-  "summary": "Genel değerlendirme",
-  "coins": [
-    {
-      "mint": "coin mint adresi",
-      "ai_score": 0,
-      "verdict": "WATCH",
-      "reason": "Kısa açıklama",
-      "risks": ["Risk 1", "Risk 2"]
-    }
-  ]
+ "summary":"Genel değerlendirme",
+ "coins":[
+  {
+   "mint":"coin mint adresi",
+   "ai_score":0,
+   "verdict":"WATCH",
+   "reason":"Kısa açıklama",
+   "risks":["Risk 1","Risk 2"]
+  }
+ ]
 }
 
 verdict sadece WATCH, CAUTION veya AVOID olabilir.
-ai_score 0 ile 100 arasında tam sayı olmalıdır.
+ai_score 0-100 arasında tam sayı olmalıdır.
 """
-
-    payload = {
-        "model": GROQ_MODEL,
-        "messages": [
-            {
-                "role": "system",
-                "content": system_prompt
-            },
-            {
-                "role": "user",
-                "content": json.dumps(
-                    compact_candidates,
-                    ensure_ascii=False
-                )
-            }
-        ],
-        "temperature": 0.2,
-        "max_completion_tokens": 1800,
-        "response_format": {
-            "type": "json_object"
-        }
-    }
 
     response = requests.post(
         GROQ_API,
@@ -439,33 +418,45 @@ ai_score 0 ile 100 arasında tam sayı olmalıdır.
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json"
         },
-        json=payload,
+        json={
+            "model": GROQ_MODEL,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {
+                    "role": "user",
+                    "content": json.dumps(
+                        compact_candidates,
+                        ensure_ascii=False
+                    )
+                }
+            ],
+            "temperature": 0.2,
+            "max_completion_tokens": 1800,
+            "response_format": {"type": "json_object"}
+        },
         timeout=60
     )
 
     if not response.ok:
         raise RuntimeError(
-            f"Groq HTTP {response.status_code}: "
-            f"{response.text[:500]}"
+            f"Groq HTTP {response.status_code}: {response.text[:500]}"
         )
 
     result = response.json()
-
     content = result["choices"][0]["message"]["content"]
-
     analysis = json.loads(content)
 
     if not isinstance(analysis, dict):
         raise ValueError("Groq geçersiz JSON döndürdü.")
 
     if not isinstance(analysis.get("coins"), list):
-        raise ValueError("Groq analiz formatı beklenenden farklı.")
+        raise ValueError("Groq analiz formatı geçersiz.")
 
     return analysis
 
 
 # =====================================================
-# HOME
+# ROUTES
 # =====================================================
 
 @app.route("/")
@@ -478,26 +469,16 @@ def home():
     return send_file(index_path)
 
 
-# =====================================================
-# HEALTH
-# =====================================================
-
 @app.route("/health")
 def health():
     return jsonify({
         "bot": "PUMP HUNTER AI",
         "status": "ONLINE",
         "mode": "PAPER ONLY",
-        "groq_configured": bool(
-            os.environ.get("GROQ_API_KEY")
-        ),
+        "groq_configured": bool(os.environ.get("GROQ_API_KEY")),
         "time": datetime.now(timezone.utc).isoformat()
     })
 
-
-# =====================================================
-# SCAN
-# =====================================================
 
 @app.route("/scan")
 def scan():
@@ -512,15 +493,10 @@ def scan():
         return jsonify({"error": str(error)}), 500
 
 
-# =====================================================
-# GROQ ENDPOINT
-# =====================================================
-
 @app.route("/ai-analysis", methods=["POST"])
 def ai_analysis():
     try:
         scan_data = get_scan_data()
-
         candidates = scan_data.get("top_candidates", [])
 
         if not candidates:
@@ -538,16 +514,12 @@ def ai_analysis():
         })
 
     except requests.RequestException as error:
-        app.logger.exception("Groq request error")
-        return jsonify({
-            "error": f"Bağlantı hatası: {str(error)}"
-        }), 502
+        app.logger.exception("AI request error")
+        return jsonify({"error": str(error)}), 502
 
     except Exception as error:
         app.logger.exception("AI analysis error")
-        return jsonify({
-            "error": str(error)
-        }), 500
+        return jsonify({"error": str(error)}), 500
 
 
 # =====================================================
