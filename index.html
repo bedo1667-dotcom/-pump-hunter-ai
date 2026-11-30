@@ -35,6 +35,17 @@ th{color:#8996aa;font-size:10px}
 .percent-down{color:#ff647c;font-weight:bold}
 .ai-score-cell{color:#50f5a0;font-weight:bold}
 .sparkline{width:105px;height:35px;display:block}
+.coin-link{
+ color:#e8eef8;
+ text-decoration:none;
+ font-weight:bold;
+ cursor:pointer;
+}
+.coin-link:hover{
+ color:#50f5a0;
+ text-decoration:underline;
+}
+.link-hint{color:#50f5a0;font-size:10px;margin-left:5px}
 #message,#aiMessage{color:#8996aa;font-size:13px;margin-top:12px}
 .ai-result{background:#0b1421;border:1px solid #263b55;border-radius:9px;padding:13px;margin-top:12px}
 .ai-result h3{margin:0 0 9px;font-size:15px;color:#50f5a0}
@@ -136,6 +147,34 @@ footer{color:#66758a;font-size:11px;text-align:center;padding:20px}
 </div>
 
 <script>
+
+// ==========================================
+// PUMP.FUN COIN LINK
+// ==========================================
+
+function pumpLink(mint){
+ if(!mint) return null;
+ return "https://pump.fun/coin/"+encodeURIComponent(mint);
+}
+
+function createCoinLink(name,mint){
+ const link=document.createElement("a");
+
+ link.className="coin-link";
+ link.textContent=name || "İsimsiz Coin";
+ link.href=pumpLink(mint) || "#";
+ link.target="_blank";
+ link.rel="noopener noreferrer";
+ link.title="Pump.fun üzerinde grafiği aç";
+
+ return link;
+}
+
+
+// ==========================================
+// SCAN
+// ==========================================
+
 async function scan(){
  const message=document.getElementById("message");
  const tbody=document.getElementById("coins");
@@ -164,7 +203,13 @@ async function scan(){
    }
 
    cell(coin.rank ?? "-");
-   cell(coin.name || "-");
+
+   // Coin adına tıklayınca Pump.fun açılır.
+   const nameCell=document.createElement("td");
+   nameCell.appendChild(createCoinLink(coin.name,coin.mint));
+   nameCell.title="Pump.fun grafiğini aç";
+   tr.appendChild(nameCell);
+
    cell(coin.symbol || "-","symbol");
 
    cell(coin.market_cap==null ? "-" :
@@ -240,6 +285,10 @@ async function scan(){
 }
 
 
+// ==========================================
+// GROQ AI ANALYSIS
+// ==========================================
+
 async function analyzeAI(){
  const button=document.getElementById("aiButton");
  const message=document.getElementById("aiMessage");
@@ -291,8 +340,13 @@ async function analyzeAI(){
    const item=document.createElement("div");
    item.className="ai-coin";
 
-   const name=document.createElement("strong");
-   name.textContent=coin.symbol || coin.name || "Bilinmeyen coin";
+   // AI analizindeki coin adına tıklayınca da Pump.fun açılır.
+   const name=createCoinLink(
+    (coin.symbol || coin.name || "Coin")+
+    " ↗",
+    coin.mint
+   );
+
    item.appendChild(name);
 
    const score=document.createElement("div");
@@ -344,6 +398,7 @@ async function analyzeAI(){
 
 scan();
 setInterval(scan,20000);
+
 </script>
 </body>
 </html>
