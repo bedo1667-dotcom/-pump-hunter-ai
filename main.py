@@ -13,7 +13,6 @@ DB_PATH = os.path.join(BASE_DIR, "pump_hunter.db")
 app = Flask(__name__)
 
 PUMP_API = "https://frontend-api-v3.pump.fun/coins"
-OBSERVATION_SECONDS = 300
 
 
 # =====================================================
@@ -39,6 +38,21 @@ def init_db():
                 observation_count INTEGER
             )
         """)
+
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS samples (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                mint TEXT,
+                sampled_at REAL,
+                market_cap REAL
+            )
+        """)
+
+        db.execute("""
+            CREATE INDEX IF NOT EXISTS idx_samples_mint_time
+            ON samples(mint, sampled_at)
+        """)
+
         db.commit()
 
 
@@ -46,14 +60,12 @@ init_db()
 
 
 # =====================================================
-# MARKET CAP
+# HELPERS
 # =====================================================
 
 def safe_number(value):
     try:
-        if value is None:
-            return None
-        return float(value)
+        return float(value) if value is not None else None
     except (ValueError, TypeError):
         return None
 
@@ -65,113 +77,204 @@ def save_observation(coin):
         return
 
     now = time.time()
-    market_cap = safe_number(coin.get("usd_market_cap"))
+    cap = safe_number(coin.get("usd_market_cap"))
 
     with get_db() as db:
-        old = db.execute(
-            "SELECT mint FROM observations WHERE mint = ?",
-            (mint,)
-        ).fetchone()
+        db.execute("""
+            INSERT OR IGNORE INTO observations
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            mint,
+            coin.get("name"),
+            coin.get("symbol"),
+            now,
+            now,
+            cap,
+            cap,
+            cap,
+            1
+        ))
 
-        if old is None:
-            db.execute("""
-                INSERT INTO observations (
-                    mint, name, symbol,
-                    first_seen, last_seen,
-                    first_market_cap, last_market_cap,
-                    peak_market_cap, observation_count
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """, (
-                mint,
-                coin.get("name"),
-                coin.get("symbol"),
-                now,
-                now,
-                market_cap,
-                market_cap,
-                market_cap,
-                1
-            ))
+        db.execute("""
+            UPDATE observations
+            SET name = ?,
+                symbol = ?,
+                last_seen = ?,
+                last_market_cap = ?,
+                peak_market_cap = CASE
+                    WHEN ? IS NULL THEN peak_market_cap
+                    WHEN peak_market_cap IS NULL THEN ?
+                    ELSE MAX(peak_market_cap, ?)
+                END,
+                observation_count = observation_count + 1
+            WHERE mint = ?
+        """, (
+            coin.get("name"),
+            coin.get("symbol"),
+            now,
+            cap,
+            cap,
+            cap,
+            cap,
+            mint
+        ))
 
-        else:
+        if cap is not None and cap > 0:
             db.execute("""
-                UPDATE observations
-                SET name = ?,
-                    symbol = ?,
-                    last_seen = ?,
-                    last_market_cap = ?,
-                    peak_market_cap = CASE
-                        WHEN ? IS NULL THEN peak_market_cap
-                        WHEN peak_market_cap IS NULL THEN ?
-                        ELSE MAX(peak_market_cap, ?)
-                    END,
-                    observation_count = observation_count + 1
-                WHERE mint = ?
-            """, (
-                coin.get("name"),
-                coin.get("symbol"),
-                now,
-                market_cap,
-                market_cap,
-                market_cap,
-                market_cap,
-                mint
-            ))
+                INSERT INTO samples (mint, sampled_at, market_cap)
+                VALUES (?, ?, ?)
+            """, (mint, now, cap))
 
         db.commit()
 
 
 # =====================================================
-# SCORING ENGINE
+# SCORING ENGINE V2
 # =====================================================
 
-def calculate_score(row):
-    (
-        mint, name, symbol,
-        first_seen, last_seen,
-        first_cap, last_cap,
-        peak_cap, count
-    ) = row
-
+def calculate_score(mint, created):
     now = time.time()
-    age = max(0, int(now - first_seen))
 
-    change_pct = 0
+    with get_db() as db:
+        observation = db.execute("""
+            SELECT first_seen, observation_count
+            FROM observations
+            WHERE mint = ?
+        """, (mint,)).fetchone()
 
-    if first_cap and last_cap is not None and first_cap > 0:
-        change_pct = ((last_cap - first_cap) / first_cap) * 100
+        samples = db.execute("""
+            SELECT sampled_at, market_cap
+            FROM samples
+            WHERE mint = ?
+            ORDER BY sampled_at DESC
+            LIMIT 20
+        """, (mint,)).fetchall()
 
-    score = 0
+    if not observation:
+        return None
 
-    # Pozitif market cap hareketi
-    score += min(45, max(0, change_pct * 3))
+    first_seen, observation_count = observation
+    observation_age = max(0, int(now - first_seen))
 
-    # Yeterli gözlem yapılması
-    score += min(25, count * 5)
+    samples.reverse()
 
-    # İlk beş dakikalık gözlem penceresi
-    if age <= OBSERVATION_SECONDS:
-        score += 20
+    caps = [
+        row[1] for row in samples
+        if row[1] is not None and row[1] > 0
+    ]
 
-    score = min(100, int(score))
+    count = len(caps)
 
-    if age > OBSERVATION_SECONDS:
-        status = "SÜRE TAMAMLANDI"
-    elif count < 3:
-        status = "İLK GÖZLEM"
-    elif change_pct >= 10:
-        status = "GÜÇLENİYOR"
-    elif change_pct <= -10:
+    growth_score = 0
+    momentum_score = 0
+    consistency_score = 0
+    drawdown_score = 0
+    maturity_score = 0
+
+    growth_pct = 0
+    momentum_pct = 0
+    drawdown_pct = 0
+
+    if count >= 2:
+        first_cap = caps[0]
+        last_cap = caps[-1]
+
+        growth_pct = (
+            (last_cap - first_cap) / first_cap
+        ) * 100
+
+        growth_score = min(
+            25,
+            max(0, growth_pct * 0.5)
+        )
+
+        previous_cap = caps[-2]
+
+        momentum_pct = (
+            (last_cap - previous_cap) / previous_cap
+        ) * 100
+
+        momentum_score = min(
+            15,
+            max(0, momentum_pct * 1.5)
+        )
+
+        positive_moves = 0
+        total_moves = count - 1
+
+        for i in range(1, count):
+            if caps[i] > caps[i - 1]:
+                positive_moves += 1
+
+        if total_moves > 0:
+            consistency_score = (
+                positive_moves / total_moves
+            ) * 20
+
+        peak_cap = max(caps)
+
+        if peak_cap > 0:
+            drawdown_pct = (
+                (peak_cap - last_cap) / peak_cap
+            ) * 100
+
+            drawdown_score = max(
+                0,
+                20 * (1 - drawdown_pct / 30)
+            )
+
+    maturity_score = min(20, count * 2)
+
+    score = int(round(
+        growth_score
+        + momentum_score
+        + consistency_score
+        + drawdown_score
+        + maturity_score
+    ))
+
+    # Yeterli veri oluşmadan yüksek puan verme
+    if count < 5 or observation_age < 60:
+        score = min(score, 49)
+
+    elif count < 10 or observation_age < 180:
+        score = min(score, 69)
+
+    score = max(0, min(100, score))
+
+    # Coinin gerçek oluşturulma yaşı
+    coin_age = None
+
+    try:
+        if created:
+            timestamp = float(created)
+
+            if timestamp > 100000000000:
+                timestamp /= 1000
+
+            coin_age = max(0, int(now - timestamp))
+    except (ValueError, TypeError):
+        pass
+
+    if count < 3:
+        status = "VERİ BEKLENİYOR"
+    elif score >= 80:
+        status = "GÜÇLÜ ADAY"
+    elif score >= 65:
+        status = "YAKIN TAKİP"
+    elif growth_pct < -5:
         status = "ZAYIFLIYOR"
     else:
         status = "İZLENİYOR"
 
     return {
-        "age_seconds": age,
-        "change_pct": round(change_pct, 2),
-        "observations": count,
         "score": score,
+        "growth_pct": round(growth_pct, 2),
+        "momentum_pct": round(momentum_pct, 2),
+        "drawdown_pct": round(drawdown_pct, 2),
+        "observations": count,
+        "age_seconds": observation_age,
+        "coin_age_seconds": coin_age,
         "status": status
     }
 
@@ -205,7 +308,7 @@ def health():
 
 
 # =====================================================
-# SCAN + OBSERVATION
+# SCAN
 # =====================================================
 
 @app.route("/scan")
@@ -220,9 +323,7 @@ def scan():
                 "order": "DESC",
                 "includeNsfw": "false"
             },
-            headers={
-                "User-Agent": "Mozilla/5.0"
-            },
+            headers={"User-Agent": "Mozilla/5.0"},
             timeout=20
         )
 
@@ -237,24 +338,25 @@ def scan():
         results = []
 
         for coin in coins:
-            save_observation(coin)
+            mint = coin.get("mint")
 
-            with get_db() as db:
-                row = db.execute("""
-                    SELECT *
-                    FROM observations
-                    WHERE mint = ?
-                """, (coin.get("mint"),)).fetchone()
-
-            if not row:
+            if not mint:
                 continue
 
-            metrics = calculate_score(row)
+            save_observation(coin)
+
+            metrics = calculate_score(
+                mint,
+                coin.get("created_timestamp")
+            )
+
+            if metrics is None:
+                continue
 
             results.append({
                 "name": coin.get("name"),
                 "symbol": coin.get("symbol"),
-                "mint": coin.get("mint"),
+                "mint": mint,
                 "market_cap": safe_number(
                     coin.get("usd_market_cap")
                 ),
@@ -263,11 +365,19 @@ def scan():
             })
 
         results.sort(
-            key=lambda item: item["score"],
+            key=lambda x: x["score"],
             reverse=True
         )
 
-        return jsonify(results)
+        for index, coin in enumerate(results):
+            coin["rank"] = index + 1
+            coin["top_candidate"] = index < 5
+
+        return jsonify({
+            "total": len(results),
+            "top_candidates": results[:5],
+            "coins": results
+        })
 
     except requests.RequestException as error:
         return jsonify({"error": str(error)}), 502
