@@ -10,7 +10,7 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#080d16;color:#e8eef8;font-family:Arial,sans-serif;padding:16px}
-.container{max-width:1100px;margin:auto}
+.container{max-width:1200px;margin:auto}
 header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
 h1{font-size:25px;margin:8px 0;color:#50f5a0}
 .sub{color:#8996aa;font-size:12px}
@@ -25,12 +25,16 @@ button{background:#35df91;color:#06140d;border:0;border-radius:8px;padding:11px 
 button:disabled{opacity:.5;cursor:wait}
 .ai-button{background:#50a8ff;color:#06111d;margin-bottom:12px}
 .tablewrap{overflow-x:auto}
-table{width:100%;border-collapse:collapse;min-width:550px}
-th,td{text-align:left;padding:12px 9px;border-bottom:1px solid #263349;font-size:13px}
-th{color:#8996aa;font-size:11px}
+table{width:100%;border-collapse:collapse;min-width:950px}
+th,td{text-align:left;padding:12px 9px;border-bottom:1px solid #263349;font-size:12px;white-space:nowrap}
+th{color:#8996aa;font-size:10px}
 .symbol{color:#50f5a0;font-weight:bold}
 .cap{font-variant-numeric:tabular-nums}
-.tag{color:#50f5a0;background:#123426;padding:5px 8px;border-radius:6px;font-size:11px}
+.tag{color:#50f5a0;background:#123426;padding:5px 8px;border-radius:6px;font-size:10px}
+.percent-up{color:#50f5a0;font-weight:bold}
+.percent-down{color:#ff647c;font-weight:bold}
+.ai-score-cell{color:#50f5a0;font-weight:bold}
+.sparkline{width:105px;height:35px;display:block}
 #message,#aiMessage{color:#8996aa;font-size:13px;margin-top:12px}
 .ai-result{background:#0b1421;border:1px solid #263b55;border-radius:9px;padding:13px;margin-top:12px}
 .ai-result h3{margin:0 0 9px;font-size:15px;color:#50f5a0}
@@ -79,7 +83,7 @@ footer{color:#66758a;font-size:11px;text-align:center;padding:20px}
 </div>
 
 <div class="panel">
- <h2>🚀 Yeni Çıkan Coinler</h2>
+ <h2>🚀 COIN TAKİP MERKEZİ</h2>
  <button onclick="scan()">ŞİMDİ TARA</button>
  <div id="message">Veriler bekleniyor...</div>
 
@@ -87,9 +91,15 @@ footer{color:#66758a;font-size:11px;text-align:center;padding:20px}
   <table>
    <thead>
     <tr>
+     <th>SIRA</th>
      <th>COIN</th>
      <th>SEMBOL</th>
      <th>MARKET CAP</th>
+     <th>BÜYÜME</th>
+     <th>MOMENTUM</th>
+     <th>DÜŞÜŞ</th>
+     <th>PUAN</th>
+     <th>GRAFİK</th>
      <th>DURUM</th>
     </tr>
    </thead>
@@ -102,22 +112,20 @@ footer{color:#66758a;font-size:11px;text-align:center;padding:20px}
  <h2>🧠 GROQ AI ANALİZ MERKEZİ</h2>
  <div class="sub" style="margin-bottom:13px">
   İlk 5 aday Groq yapay zekâ tarafından incelenir.
-  Analiz yalnızca gözlem amaçlıdır.
  </div>
 
  <button class="ai-button" id="aiButton" onclick="analyzeAI()">
   🧠 GROQ ANALİZ ET
  </button>
 
- <div id="aiMessage">Analiz başlatılmayı bekliyor...</div>
+ <div id="aiMessage">Analiz bekleniyor...</div>
  <div id="aiResults"></div>
 </div>
 
 <div class="panel">
  <h2>💰 SANAL PORTFÖY</h2>
  <div class="sub">
-  Gerçek işlem yapılmıyor. Sistem yalnızca coinleri gözlemler
-  ve yapay zekâ analizi sunar.
+  Gerçek işlem yapılmıyor. Sistem yalnızca gözlem ve analiz yapıyor.
  </div>
 </div>
 
@@ -131,6 +139,7 @@ footer{color:#66758a;font-size:11px;text-align:center;padding:20px}
 async function scan(){
  const message=document.getElementById("message");
  const tbody=document.getElementById("coins");
+
  message.textContent="Coinler taranıyor...";
 
  try{
@@ -138,7 +147,7 @@ async function scan(){
   const data=await response.json();
 
   if(!response.ok) throw new Error(data.error || "Sunucu hatası");
-  if(!Array.isArray(data.coins)) throw new Error("Geçersiz tarama verisi");
+  if(!Array.isArray(data.coins)) throw new Error("Geçersiz veri");
 
   document.getElementById("total").textContent=data.total ?? data.coins.length;
   tbody.innerHTML="";
@@ -146,33 +155,90 @@ async function scan(){
   data.coins.forEach(coin=>{
    const tr=document.createElement("tr");
 
-   const name=document.createElement("td");
-   name.textContent=coin.name || "-";
+   function cell(value,className=""){
+    const td=document.createElement("td");
+    td.textContent=value;
+    if(className) td.className=className;
+    tr.appendChild(td);
+    return td;
+   }
 
-   const symbol=document.createElement("td");
-   symbol.textContent=coin.symbol || "-";
-   symbol.className="symbol";
+   cell(coin.rank ?? "-");
+   cell(coin.name || "-");
+   cell(coin.symbol || "-","symbol");
 
-   const cap=document.createElement("td");
-   cap.textContent=coin.market_cap==null ? "-" :
-    "$"+Number(coin.market_cap).toLocaleString("en-US",{maximumFractionDigits:0});
-   cap.className="cap";
+   cell(coin.market_cap==null ? "-" :
+    "$"+Number(coin.market_cap).toLocaleString("en-US",{maximumFractionDigits:0}),
+    "cap");
 
-   const status=document.createElement("td");
+   const growth=Number(coin.growth_pct || 0);
+   cell((growth>0?"+":"")+growth.toFixed(2)+"%",
+    growth>=0?"percent-up":"percent-down");
+
+   const momentum=Number(coin.momentum_pct || 0);
+   cell((momentum>0?"+":"")+momentum.toFixed(2)+"%",
+    momentum>=0?"percent-up":"percent-down");
+
+   const drawdown=Number(coin.drawdown_pct || 0);
+   cell("-"+drawdown.toFixed(2)+"%",
+    drawdown>0?"percent-down":"percent-up");
+
+   cell((coin.score ?? 0)+"/100","ai-score-cell");
+
+   const chartCell=document.createElement("td");
+   const values=Array.isArray(coin.history)?coin.history:[];
+   const valid=values.filter(v=>Number.isFinite(Number(v))).map(Number);
+
+   if(valid.length>=2){
+    const min=Math.min(...valid);
+    const max=Math.max(...valid);
+    const range=max-min || 1;
+
+    const points=valid.map((v,i)=>{
+     const x=4+(i/(valid.length-1))*102;
+     const y=29-((v-min)/range)*24;
+     return x.toFixed(1)+","+y.toFixed(1);
+    }).join(" ");
+
+    const color=valid[valid.length-1]>=valid[0]?"#50f5a0":"#ff647c";
+
+    const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+    svg.setAttribute("viewBox","0 0 110 35");
+    svg.setAttribute("class","sparkline");
+
+    const line=document.createElementNS("http://www.w3.org/2000/svg","polyline");
+    line.setAttribute("points",points);
+    line.setAttribute("fill","none");
+    line.setAttribute("stroke",color);
+    line.setAttribute("stroke-width","2");
+    line.setAttribute("stroke-linecap","round");
+    line.setAttribute("stroke-linejoin","round");
+
+    svg.appendChild(line);
+    chartCell.appendChild(svg);
+   }else{
+    chartCell.textContent="Veri bekleniyor";
+   }
+
+   tr.appendChild(chartCell);
+
+   const status=cell("");
    const tag=document.createElement("span");
    tag.className="tag";
    tag.textContent=coin.status || "OBSERVING";
    status.appendChild(tag);
 
-   [name,symbol,cap,status].forEach(td=>tr.appendChild(td));
    tbody.appendChild(tr);
   });
 
-  message.textContent="Son güncelleme: "+new Date().toLocaleTimeString("tr-TR");
+  message.textContent="Son güncelleme: "+
+   new Date().toLocaleTimeString("tr-TR");
+
  }catch(error){
   message.textContent="Hata: "+error.message;
  }
 }
+
 
 async function analyzeAI(){
  const button=document.getElementById("aiButton");
@@ -181,7 +247,7 @@ async function analyzeAI(){
 
  button.disabled=true;
  button.textContent="⏳ GROQ ANALİZ EDİYOR...";
- message.textContent="İlk 5 aday Groq'a gönderiliyor...";
+ message.textContent="İlk 5 aday analiz ediliyor...";
  results.innerHTML="";
 
  try{
@@ -226,20 +292,22 @@ async function analyzeAI(){
    item.className="ai-coin";
 
    const name=document.createElement("strong");
-   name.textContent=(coin.symbol || coin.name || "Bilinmeyen coin");
+   name.textContent=coin.symbol || coin.name || "Bilinmeyen coin";
    item.appendChild(name);
 
    const score=document.createElement("div");
    score.className="ai-score";
+
    const numericScore=Number(coin.ai_score);
    score.textContent="AI PUANI: "+
-    (Number.isFinite(numericScore) ?
-    Math.max(0,Math.min(100,numericScore)) : "-")+"/100";
+    (Number.isFinite(numericScore)?
+    Math.max(0,Math.min(100,numericScore)):"-")+"/100";
    item.appendChild(score);
 
    const verdict=document.createElement("span");
    const allowed=["WATCH","CAUTION","AVOID"];
-   const decision=allowed.includes(coin.verdict) ? coin.verdict : "CAUTION";
+   const decision=allowed.includes(coin.verdict)?coin.verdict:"CAUTION";
+
    verdict.className="verdict "+decision;
    verdict.textContent=decision;
    item.appendChild(verdict);
