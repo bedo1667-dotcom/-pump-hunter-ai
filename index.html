@@ -8,61 +8,211 @@
 <title>PUMP HUNTER AI</title>
 
 <style>
+:root{
+  --bg:#080d16;
+  --panel:#101a2a;
+  --panel2:#0c1421;
+  --line:#203149;
+  --text:#edf4ff;
+  --muted:#8495ad;
+  --green:#21d69a;
+  --red:#ff647c;
+  --yellow:#ffc857;
+  --blue:#69a9ff;
+}
 *{box-sizing:border-box}
-body{margin:0;background:#080d16;color:#e8eef8;font-family:Arial,sans-serif;padding:16px}
-.container{max-width:1200px;margin:auto}
-header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
-h1{font-size:25px;margin:8px 0;color:#50f5a0}
-.sub{color:#8996aa;font-size:12px}
-.status{color:#50f5a0;font-size:12px}
-.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:22px 0}
-.card{background:#111b2a;border:1px solid #233149;border-radius:12px;padding:15px}
-.card small{color:#8996aa}
-.card strong{display:block;font-size:23px;margin-top:9px}
-.panel{background:#111b2a;border:1px solid #233149;border-radius:12px;padding:15px;margin-bottom:15px}
-.panel h2{font-size:17px;margin:0 0 14px}
-button{background:#35df91;color:#06140d;border:0;border-radius:8px;padding:11px 16px;font-weight:bold;cursor:pointer}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--text);
+  font-family:Arial,Helvetica,sans-serif;
+}
+.container{max-width:1450px;margin:auto;padding:18px}
+header{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:12px;
+  flex-wrap:wrap;
+  margin-bottom:18px;
+}
+h1{font-size:25px;margin:0;letter-spacing:1px}
+h1 span{color:var(--green)}
+.subtitle{color:var(--muted);font-size:12px;margin-top:6px}
+.status{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  background:var(--panel);
+  border:1px solid var(--line);
+  padding:9px 13px;
+  border-radius:10px;
+  font-size:12px;
+}
+.dot{
+  width:8px;height:8px;border-radius:50%;
+  background:var(--green);
+  box-shadow:0 0 10px var(--green);
+}
+.metrics{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:12px;
+  margin-bottom:16px;
+}
+.metric{
+  background:var(--panel);
+  border:1px solid var(--line);
+  padding:16px;
+  border-radius:13px;
+}
+.metric-label{font-size:11px;color:var(--muted)}
+.metric-value{font-size:25px;font-weight:bold;margin-top:8px}
+.green{color:var(--green)}
+.red{color:var(--red)}
+.yellow{color:var(--yellow)}
+.blue{color:var(--blue)}
+.panel{
+  background:var(--panel);
+  border:1px solid var(--line);
+  border-radius:13px;
+  padding:16px;
+  margin-bottom:16px;
+  min-width:0;
+}
+.panel-head{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:10px;
+  flex-wrap:wrap;
+  margin-bottom:13px;
+}
+.panel h2{font-size:16px;margin:0}
+.small{font-size:11px;color:var(--muted)}
+button{
+  background:#17344a;
+  color:var(--text);
+  border:1px solid #28516d;
+  border-radius:8px;
+  padding:10px 14px;
+  font-weight:bold;
+  cursor:pointer;
+}
 button:disabled{opacity:.5;cursor:wait}
-.ai-button{background:#50a8ff;color:#06111d;margin-bottom:12px}
-.tablewrap{overflow-x:auto}
-table{width:100%;border-collapse:collapse;min-width:950px}
-th,td{text-align:left;padding:12px 9px;border-bottom:1px solid #263349;font-size:12px;white-space:nowrap}
-th{color:#8996aa;font-size:10px}
-.symbol{color:#50f5a0;font-weight:bold}
-.cap{font-variant-numeric:tabular-nums}
-.tag{color:#50f5a0;background:#123426;padding:5px 8px;border-radius:6px;font-size:10px}
-.percent-up{color:#50f5a0;font-weight:bold}
-.percent-down{color:#ff647c;font-weight:bold}
-.ai-score-cell{color:#50f5a0;font-weight:bold}
-.sparkline{width:105px;height:35px;display:block}
-.coin-link{
- color:#e8eef8;
- text-decoration:none;
- font-weight:bold;
- cursor:pointer;
+button:hover{background:#204763}
+.table-wrap{overflow-x:auto}
+table{
+  width:100%;
+  border-collapse:collapse;
+  min-width:950px;
 }
-.coin-link:hover{
- color:#50f5a0;
- text-decoration:underline;
+th{
+  color:var(--muted);
+  font-size:10px;
+  text-align:left;
+  padding:11px 8px;
+  border-bottom:1px solid var(--line);
+  white-space:nowrap;
 }
-.link-hint{color:#50f5a0;font-size:10px;margin-left:5px}
-#message,#aiMessage{color:#8996aa;font-size:13px;margin-top:12px}
-.ai-result{background:#0b1421;border:1px solid #263b55;border-radius:9px;padding:13px;margin-top:12px}
-.ai-result h3{margin:0 0 9px;font-size:15px;color:#50f5a0}
-.ai-coin{border-top:1px solid #263349;padding:12px 0}
-.ai-coin:first-child{border-top:0}
-.ai-coin strong{font-size:14px}
-.ai-score{font-size:20px;font-weight:bold;color:#50f5a0;margin:7px 0}
-.verdict{display:inline-block;padding:5px 8px;border-radius:5px;font-size:11px;font-weight:bold;margin:5px 0}
-.WATCH{background:#123426;color:#50f5a0}
-.CAUTION{background:#493719;color:#ffd36a}
-.AVOID{background:#481e29;color:#ff8797}
-.ai-detail{font-size:12px;color:#aebbd0;line-height:1.5;margin-top:5px;overflow-wrap:anywhere}
-footer{color:#66758a;font-size:11px;text-align:center;padding:20px}
-@media(max-width:600px){
- body{padding:11px}
- .cards{grid-template-columns:repeat(2,1fr)}
- h1{font-size:21px}
+td{
+  padding:12px 8px;
+  border-bottom:1px solid #1a293b;
+  font-size:12px;
+  white-space:nowrap;
+}
+tr:last-child td{border-bottom:0}
+.coin-name{font-weight:bold;color:var(--text)}
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline}
+.symbol{color:var(--muted)}
+.pill{
+  display:inline-block;
+  padding:5px 8px;
+  border-radius:6px;
+  font-size:10px;
+  font-weight:bold;
+  background:#1b2b40;
+}
+.pill.good{color:var(--green);background:#10372f}
+.pill.bad{color:var(--red);background:#3a1c2a}
+.pill.warn{color:var(--yellow);background:#3b3020}
+.pill.info{color:var(--blue);background:#172d48}
+.spark{
+  width:100px;
+  height:30px;
+  display:block;
+}
+.empty{
+  color:var(--muted);
+  text-align:center;
+  padding:25px 10px;
+  font-size:12px;
+}
+.settings{
+  display:flex;
+  gap:9px;
+  flex-wrap:wrap;
+  margin-top:12px;
+}
+.setting{
+  background:var(--panel2);
+  border:1px solid var(--line);
+  padding:8px 10px;
+  border-radius:8px;
+  font-size:11px;
+  color:var(--muted);
+}
+.setting b{color:var(--text)}
+.ai-grid{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+}
+.ai-card{
+  background:var(--panel2);
+  border:1px solid var(--line);
+  border-radius:11px;
+  padding:14px;
+  min-width:0;
+}
+.ai-top{
+  display:flex;
+  justify-content:space-between;
+  gap:10px;
+  align-items:center;
+  margin-bottom:10px;
+}
+.ai-title{font-weight:bold;font-size:14px}
+.ai-score{font-size:20px;font-weight:bold;color:var(--green)}
+.ai-text{
+  color:#b9c8dc;
+  font-size:12px;
+  line-height:1.6;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+}
+details summary{
+  cursor:pointer;
+  color:var(--yellow);
+  font-weight:bold;
+  font-size:13px;
+  padding:4px 0;
+}
+.footer{
+  color:var(--muted);
+  text-align:center;
+  font-size:10px;
+  padding:15px;
+}
+@media(max-width:700px){
+  .container{padding:11px}
+  h1{font-size:21px}
+  .metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .metric{padding:12px}
+  .metric-value{font-size:21px}
+  .ai-grid{grid-template-columns:1fr}
+  .panel{padding:12px}
 }
 </style>
 </head>
@@ -71,334 +221,494 @@ footer{color:#66758a;font-size:11px;text-align:center;padding:20px}
 <div class="container">
 
 <header>
- <div>
-  <h1>⚡ PUMP HUNTER AI</h1>
-  <div class="sub">SOLANA EARLY COIN SCANNER</div>
- </div>
- <div class="status">● SCANNER ONLINE</div>
+  <div>
+    <h1>PUMP <span>HUNTER</span> AI</h1>
+    <div class="subtitle">Pump.fun yeni coin gözlem ve filtreleme sistemi</div>
+  </div>
+  <div class="status">
+    <span class="dot" id="statusDot"></span>
+    <span id="connectionText">BAĞLANIYOR</span>
+    <span>·</span>
+    <span id="lastUpdate">--:--:--</span>
+  </div>
 </header>
 
-<div class="cards">
- <div class="card">
-  <small>Bulunan Coin</small>
-  <strong id="total">0</strong>
- </div>
- <div class="card">
-  <small>Tarama Durumu</small>
-  <strong style="color:#50f5a0">LIVE</strong>
- </div>
- <div class="card">
-  <small>İşlem Modu</small>
-  <strong style="color:#f5c65b">PAPER</strong>
- </div>
+<section class="metrics">
+  <div class="metric">
+    <div class="metric-label">FİLTREYİ GEÇEN</div>
+    <div class="metric-value green" id="eligibleCount">0</div>
+  </div>
+  <div class="metric">
+    <div class="metric-label">FİLTRELENEN</div>
+    <div class="metric-value red" id="filteredCount">0</div>
+  </div>
+  <div class="metric">
+    <div class="metric-label">TARANAN TOPLAM</div>
+    <div class="metric-value blue" id="scannedCount">0</div>
+  </div>
+  <div class="metric">
+    <div class="metric-label">ÇALIŞMA MODU</div>
+    <div class="metric-value yellow">PAPER</div>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <h2>FİLTRE AYARLARI</h2>
+      <div class="small">Sadece gözlem verilerine dayalı ön eleme</div>
+    </div>
+    <button id="scanButton" onclick="scanNow()">ŞİMDİ TARA</button>
+  </div>
+  <div class="settings">
+    <div class="setting">Minimum market cap: <b id="minCap">$5,000</b></div>
+    <div class="setting">Minimum gözlem: <b id="minAge">60 sn</b></div>
+    <div class="setting">Hareketsizlik sınırı: <b id="maxInactive">180 sn</b></div>
+    <div class="setting">Sabit market cap: <b id="staticAge">120 sn</b></div>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <h2>FİLTREYİ GEÇEN COİNLER</h2>
+      <div class="small">Uygun bulunan coinler ve gözlem grafikleri</div>
+    </div>
+    <div class="small" id="eligibleInfo">0 coin</div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>COIN</th>
+          <th>SYMBOL</th>
+          <th>MARKET CAP</th>
+          <th>YÜKSELİŞ</th>
+          <th>MOMENTUM</th>
+          <th>DÜŞÜŞ</th>
+          <th>PUAN</th>
+          <th>GRAFİK</th>
+          <th>HAREKETSİZLİK</th>
+          <th>DURUM</th>
+        </tr>
+      </thead>
+      <tbody id="coinTable">
+        <tr><td colspan="11" class="empty">Veriler bekleniyor...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel">
+  <details>
+    <summary>FİLTRELENEN COİNLERİ GÖSTER</summary>
+    <div class="small" style="margin:10px 0">
+      Bu coinler mevcut filtre koşullarını karşılamadığı için ana listede gösterilmez.
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>COIN</th>
+            <th>SYMBOL</th>
+            <th>MARKET CAP</th>
+            <th>GÖZLEM SÜRESİ</th>
+            <th>HAREKETSİZLİK</th>
+            <th>ELENME NEDENİ</th>
+          </tr>
+        </thead>
+        <tbody id="filteredTable">
+          <tr><td colspan="6" class="empty">Henüz veri yok.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </details>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <h2>GROQ AI ANALİZİ</h2>
+      <div class="small">Filtreyi geçen en yüksek puanlı 5 aday değerlendirilir</div>
+    </div>
+    <button id="aiButton" onclick="runAI()">AI ANALİZİ YAP</button>
+  </div>
+  <div id="aiResults">
+    <div class="empty">AI analizi henüz çalıştırılmadı.</div>
+  </div>
+</section>
+
+<div class="footer">
+  PUMP HUNTER AI · PAPER / OBSERVATION ONLY · OTOMATİK TARAMA: 20 SANİYE
 </div>
-
-<div class="panel">
- <h2>🚀 COIN TAKİP MERKEZİ</h2>
- <button onclick="scan()">ŞİMDİ TARA</button>
- <div id="message">Veriler bekleniyor...</div>
-
- <div class="tablewrap">
-  <table>
-   <thead>
-    <tr>
-     <th>SIRA</th>
-     <th>COIN</th>
-     <th>SEMBOL</th>
-     <th>MARKET CAP</th>
-     <th>BÜYÜME</th>
-     <th>MOMENTUM</th>
-     <th>DÜŞÜŞ</th>
-     <th>PUAN</th>
-     <th>GRAFİK</th>
-     <th>DURUM</th>
-    </tr>
-   </thead>
-   <tbody id="coins"></tbody>
-  </table>
- </div>
-</div>
-
-<div class="panel">
- <h2>🧠 GROQ AI ANALİZ MERKEZİ</h2>
- <div class="sub" style="margin-bottom:13px">
-  İlk 5 aday Groq yapay zekâ tarafından incelenir.
- </div>
-
- <button class="ai-button" id="aiButton" onclick="analyzeAI()">
-  🧠 GROQ ANALİZ ET
- </button>
-
- <div id="aiMessage">Analiz bekleniyor...</div>
- <div id="aiResults"></div>
-</div>
-
-<div class="panel">
- <h2>💰 SANAL PORTFÖY</h2>
- <div class="sub">
-  Gerçek işlem yapılmıyor. Sistem yalnızca gözlem ve analiz yapıyor.
- </div>
-</div>
-
-<footer>
- PUMP HUNTER AI · PAPER / OBSERVATION ONLY
-</footer>
 
 </div>
 
 <script>
+const $ = id => document.getElementById(id);
 
-// ==========================================
-// PUMP.FUN COIN LINK
-// ==========================================
+let scanBusy = false;
+let aiBusy = false;
+let latestCoins = [];
 
-function pumpLink(mint){
- if(!mint) return null;
- return "https://pump.fun/coin/"+encodeURIComponent(mint);
-}
-
-function createCoinLink(name,mint){
- const link=document.createElement("a");
-
- link.className="coin-link";
- link.textContent=name || "İsimsiz Coin";
- link.href=pumpLink(mint) || "#";
- link.target="_blank";
- link.rel="noopener noreferrer";
- link.title="Pump.fun üzerinde grafiği aç";
-
- return link;
-}
-
-
-// ==========================================
-// SCAN
-// ==========================================
-
-async function scan(){
- const message=document.getElementById("message");
- const tbody=document.getElementById("coins");
-
- message.textContent="Coinler taranıyor...";
-
- try{
-  const response=await fetch("/scan");
-  const data=await response.json();
-
-  if(!response.ok) throw new Error(data.error || "Sunucu hatası");
-  if(!Array.isArray(data.coins)) throw new Error("Geçersiz veri");
-
-  document.getElementById("total").textContent=data.total ?? data.coins.length;
-  tbody.innerHTML="";
-
-  data.coins.forEach(coin=>{
-   const tr=document.createElement("tr");
-
-   function cell(value,className=""){
-    const td=document.createElement("td");
-    td.textContent=value;
-    if(className) td.className=className;
-    tr.appendChild(td);
-    return td;
-   }
-
-   cell(coin.rank ?? "-");
-
-   // Coin adına tıklayınca Pump.fun açılır.
-   const nameCell=document.createElement("td");
-   nameCell.appendChild(createCoinLink(coin.name,coin.mint));
-   nameCell.title="Pump.fun grafiğini aç";
-   tr.appendChild(nameCell);
-
-   cell(coin.symbol || "-","symbol");
-
-   cell(coin.market_cap==null ? "-" :
-    "$"+Number(coin.market_cap).toLocaleString("en-US",{maximumFractionDigits:0}),
-    "cap");
-
-   const growth=Number(coin.growth_pct || 0);
-   cell((growth>0?"+":"")+growth.toFixed(2)+"%",
-    growth>=0?"percent-up":"percent-down");
-
-   const momentum=Number(coin.momentum_pct || 0);
-   cell((momentum>0?"+":"")+momentum.toFixed(2)+"%",
-    momentum>=0?"percent-up":"percent-down");
-
-   const drawdown=Number(coin.drawdown_pct || 0);
-   cell("-"+drawdown.toFixed(2)+"%",
-    drawdown>0?"percent-down":"percent-up");
-
-   cell((coin.score ?? 0)+"/100","ai-score-cell");
-
-   const chartCell=document.createElement("td");
-   const values=Array.isArray(coin.history)?coin.history:[];
-   const valid=values.filter(v=>Number.isFinite(Number(v))).map(Number);
-
-   if(valid.length>=2){
-    const min=Math.min(...valid);
-    const max=Math.max(...valid);
-    const range=max-min || 1;
-
-    const points=valid.map((v,i)=>{
-     const x=4+(i/(valid.length-1))*102;
-     const y=29-((v-min)/range)*24;
-     return x.toFixed(1)+","+y.toFixed(1);
-    }).join(" ");
-
-    const color=valid[valid.length-1]>=valid[0]?"#50f5a0":"#ff647c";
-
-    const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
-    svg.setAttribute("viewBox","0 0 110 35");
-    svg.setAttribute("class","sparkline");
-
-    const line=document.createElementNS("http://www.w3.org/2000/svg","polyline");
-    line.setAttribute("points",points);
-    line.setAttribute("fill","none");
-    line.setAttribute("stroke",color);
-    line.setAttribute("stroke-width","2");
-    line.setAttribute("stroke-linecap","round");
-    line.setAttribute("stroke-linejoin","round");
-
-    svg.appendChild(line);
-    chartCell.appendChild(svg);
-   }else{
-    chartCell.textContent="Veri bekleniyor";
-   }
-
-   tr.appendChild(chartCell);
-
-   const status=cell("");
-   const tag=document.createElement("span");
-   tag.className="tag";
-   tag.textContent=coin.status || "OBSERVING";
-   status.appendChild(tag);
-
-   tbody.appendChild(tr);
+function number(value, decimals=2){
+  const n = Number(value);
+  if(!Number.isFinite(n)) return "--";
+  return n.toLocaleString("en-US",{
+    minimumFractionDigits:0,
+    maximumFractionDigits:decimals
   });
-
-  message.textContent="Son güncelleme: "+
-   new Date().toLocaleTimeString("tr-TR");
-
- }catch(error){
-  message.textContent="Hata: "+error.message;
- }
 }
 
+function money(value){
+  const n = Number(value);
+  if(!Number.isFinite(n)) return "--";
+  return "$" + n.toLocaleString("en-US",{
+    maximumFractionDigits:0
+  });
+}
 
-// ==========================================
-// GROQ AI ANALYSIS
-// ==========================================
+function percent(value){
+  const n = Number(value);
+  if(!Number.isFinite(n)) return "--";
+  return (n > 0 ? "+" : "") + n.toFixed(2) + "%";
+}
 
-async function analyzeAI(){
- const button=document.getElementById("aiButton");
- const message=document.getElementById("aiMessage");
- const results=document.getElementById("aiResults");
+function duration(seconds){
+  const n = Number(seconds);
+  if(!Number.isFinite(n) || n < 0) return "--";
+  if(n < 60) return Math.floor(n) + " sn";
+  if(n < 3600) return Math.floor(n/60) + " dk";
+  return Math.floor(n/3600) + " sa " + Math.floor((n%3600)/60) + " dk";
+}
 
- button.disabled=true;
- button.textContent="⏳ GROQ ANALİZ EDİYOR...";
- message.textContent="İlk 5 aday analiz ediliyor...";
- results.innerHTML="";
+function coinUrl(coin){
+  const mint = coin.mint || coin.address || "";
+  return mint
+    ? "https://pump.fun/coin/" + encodeURIComponent(mint)
+    : "https://pump.fun/";
+}
 
- try{
-  const response=await fetch("/ai-analysis",{method:"POST"});
-  const data=await response.json();
+function safeText(value){
+  return String(value ?? "--");
+}
 
-  if(!response.ok) throw new Error(data.error || "AI analiz hatası");
+function makeCell(text, className=""){
+  const td = document.createElement("td");
+  td.textContent = text;
+  if(className) td.className = className;
+  return td;
+}
 
-  const analysis=data.analysis;
+function makeCoinLink(coin){
+  const a = document.createElement("a");
+  a.href = coinUrl(coin);
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  a.textContent = safeText(coin.name || coin.symbol || "İsimsiz coin");
+  a.className = "coin-name";
+  return a;
+}
 
-  if(!analysis || !Array.isArray(analysis.coins)){
-   throw new Error("AI yanıt formatı geçersiz.");
+function makeSparkline(values){
+  const svg = document.createElementNS("http://www.w3.org/2000/svg","svg");
+  svg.setAttribute("viewBox","0 0 100 30");
+  svg.setAttribute("class","spark");
+
+  const valid = Array.isArray(values)
+    ? values.map(Number).filter(Number.isFinite)
+    : [];
+
+  if(valid.length < 2){
+    const t = document.createElementNS("http://www.w3.org/2000/svg","text");
+    t.setAttribute("x","4");
+    t.setAttribute("y","19");
+    t.setAttribute("fill","#8495ad");
+    t.setAttribute("font-size","9");
+    t.textContent = "Veri yok";
+    svg.appendChild(t);
+    return svg;
   }
 
-  message.textContent=
-   "✓ Analiz tamamlandı · Model: "+data.model+
-   " · İncelenen aday: "+data.analyzed_count;
+  const min = Math.min(...valid);
+  const max = Math.max(...valid);
+  const range = max - min || 1;
 
-  const summary=document.createElement("div");
-  summary.className="ai-result";
+  const points = valid.map((v,i)=>{
+    const x = 3 + (i/(valid.length-1))*94;
+    const y = 26 - ((v-min)/range)*22;
+    return x.toFixed(1)+","+y.toFixed(1);
+  }).join(" ");
 
-  const heading=document.createElement("h3");
-  heading.textContent="📊 GENEL DEĞERLENDİRME";
-  summary.appendChild(heading);
-
-  const summaryText=document.createElement("div");
-  summaryText.className="ai-detail";
-  summaryText.textContent=analysis.summary || "Genel değerlendirme bulunamadı.";
-  summary.appendChild(summaryText);
-
-  results.appendChild(summary);
-
-  const list=document.createElement("div");
-  list.className="ai-result";
-
-  const listHeading=document.createElement("h3");
-  listHeading.textContent="🎯 COIN BAZLI AI ANALİZİ";
-  list.appendChild(listHeading);
-
-  analysis.coins.forEach(coin=>{
-   const item=document.createElement("div");
-   item.className="ai-coin";
-
-   // AI analizindeki coin adına tıklayınca da Pump.fun açılır.
-   const name=createCoinLink(
-    (coin.symbol || coin.name || "Coin")+
-    " ↗",
-    coin.mint
-   );
-
-   item.appendChild(name);
-
-   const score=document.createElement("div");
-   score.className="ai-score";
-
-   const numericScore=Number(coin.ai_score);
-   score.textContent="AI PUANI: "+
-    (Number.isFinite(numericScore)?
-    Math.max(0,Math.min(100,numericScore)):"-")+"/100";
-   item.appendChild(score);
-
-   const verdict=document.createElement("span");
-   const allowed=["WATCH","CAUTION","AVOID"];
-   const decision=allowed.includes(coin.verdict)?coin.verdict:"CAUTION";
-
-   verdict.className="verdict "+decision;
-   verdict.textContent=decision;
-   item.appendChild(verdict);
-
-   const reason=document.createElement("div");
-   reason.className="ai-detail";
-   reason.textContent="Değerlendirme: "+(coin.reason || "Açıklama yok");
-   item.appendChild(reason);
-
-   if(Array.isArray(coin.risks) && coin.risks.length){
-    const risks=document.createElement("div");
-    risks.className="ai-detail";
-    risks.textContent="⚠️ Riskler: "+coin.risks.join(" · ");
-    item.appendChild(risks);
-   }
-
-   const mint=document.createElement("div");
-   mint.className="ai-detail";
-   mint.textContent="Mint: "+(coin.mint || "-");
-   item.appendChild(mint);
-
-   list.appendChild(item);
-  });
-
-  results.appendChild(list);
-
- }catch(error){
-  message.textContent="❌ AI Hatası: "+error.message;
- }finally{
-  button.disabled=false;
-  button.textContent="🧠 GROQ ANALİZ ET";
- }
+  const line = document.createElementNS("http://www.w3.org/2000/svg","polyline");
+  line.setAttribute("points",points);
+  line.setAttribute("fill","none");
+  line.setAttribute("stroke",valid[valid.length-1] >= valid[0] ? "#21d69a" : "#ff647c");
+  line.setAttribute("stroke-width","2");
+  line.setAttribute("stroke-linecap","round");
+  line.setAttribute("stroke-linejoin","round");
+  svg.appendChild(line);
+  return svg;
 }
 
-scan();
-setInterval(scan,20000);
+function setConnection(ok, message){
+  $("connectionText").textContent = message;
+  $("statusDot").style.background = ok ? "#21d69a" : "#ff647c";
+  $("statusDot").style.boxShadow = ok
+    ? "0 0 10px #21d69a"
+    : "0 0 10px #ff647c";
+}
 
+function renderCoins(coins){
+  const tbody = $("coinTable");
+  tbody.replaceChildren();
+
+  if(!Array.isArray(coins) || coins.length === 0){
+    const tr = document.createElement("tr");
+    const td = makeCell("Filtreyi geçen coin bulunamadı.", "empty");
+    td.colSpan = 11;
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+    return;
+  }
+
+  coins.forEach((coin,index)=>{
+    const tr = document.createElement("tr");
+
+    tr.appendChild(makeCell(String(index+1)));
+
+    const nameTd = document.createElement("td");
+    nameTd.appendChild(makeCoinLink(coin));
+    tr.appendChild(nameTd);
+
+    tr.appendChild(makeCell(safeText(coin.symbol), "symbol"));
+    tr.appendChild(makeCell(money(coin.market_cap)));
+    tr.appendChild(makeCell(percent(coin.growth_pct),
+      Number(coin.growth_pct) >= 0 ? "green" : "red"));
+    tr.appendChild(makeCell(percent(coin.momentum_pct),
+      Number(coin.momentum_pct) >= 0 ? "green" : "red"));
+    tr.appendChild(makeCell(percent(coin.drawdown_pct), "red"));
+    tr.appendChild(makeCell(number(coin.score), "blue"));
+
+    const chartTd = document.createElement("td");
+    chartTd.appendChild(makeSparkline(coin.history || coin.chart || []));
+    tr.appendChild(chartTd);
+
+    tr.appendChild(makeCell(duration(coin.inactive_seconds)));
+
+    const statusTd = document.createElement("td");
+    const status = document.createElement("span");
+    status.className = "pill " +
+      (String(coin.status || "").toUpperCase().includes("HOT")
+        ? "good" : "info");
+    status.textContent = safeText(coin.status || "OBSERVING");
+    statusTd.appendChild(status);
+    tr.appendChild(statusTd);
+
+    tbody.appendChild(tr);
+  });
+}
+
+function renderFiltered(coins){
+  const tbody = $("filteredTable");
+  tbody.replaceChildren();
+
+  if(!Array.isArray(coins) || coins.length === 0){
+    const tr = document.createElement("tr");
+    const td = makeCell("Filtrelenen coin bulunamadı.", "empty");
+    td.colSpan = 6;
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+    return;
+  }
+
+  coins.forEach(coin=>{
+    const tr = document.createElement("tr");
+
+    const nameTd = document.createElement("td");
+    nameTd.appendChild(makeCoinLink(coin));
+    tr.appendChild(nameTd);
+
+    tr.appendChild(makeCell(safeText(coin.symbol), "symbol"));
+    tr.appendChild(makeCell(money(coin.market_cap)));
+    tr.appendChild(makeCell(duration(coin.observation_age_seconds)));
+    tr.appendChild(makeCell(duration(coin.inactive_seconds)));
+
+    const reason = makeCell(
+      safeText(coin.filter_reason || "Filtre koşulu karşılanmadı"),
+      "yellow"
+    );
+    tr.appendChild(reason);
+
+    tbody.appendChild(tr);
+  });
+}
+
+function updateSettings(settings){
+  if(!settings) return;
+
+  if(settings.min_market_cap_usd !== undefined)
+    $("minCap").textContent = money(settings.min_market_cap_usd);
+
+  if(settings.min_observation_seconds !== undefined)
+    $("minAge").textContent = duration(settings.min_observation_seconds);
+
+  if(settings.max_inactive_seconds !== undefined)
+    $("maxInactive").textContent = duration(settings.max_inactive_seconds);
+
+  if(settings.static_cap_seconds !== undefined)
+    $("staticAge").textContent = duration(settings.static_cap_seconds);
+}
+
+async function scanNow(){
+  if(scanBusy) return;
+  scanBusy = true;
+  $("scanButton").disabled = true;
+
+  try{
+    const response = await fetch("/scan?t="+Date.now(),{
+      cache:"no-store"
+    });
+
+    if(!response.ok) throw new Error("Sunucu HTTP "+response.status);
+
+    const data = await response.json();
+
+    if(data.error) throw new Error(data.error);
+
+    const coins = Array.isArray(data.coins) ? data.coins : [];
+    const filtered = Array.isArray(data.filtered_coins)
+      ? data.filtered_coins : [];
+
+    latestCoins = coins;
+
+    $("eligibleCount").textContent = coins.length;
+    $("filteredCount").textContent =
+      data.filtered_count ?? filtered.length;
+    $("scannedCount").textContent =
+      data.scanned_total ?? data.total ?? (coins.length+filtered.length);
+
+    $("eligibleInfo").textContent = coins.length + " coin";
+    $("lastUpdate").textContent = new Date().toLocaleTimeString("tr-TR");
+
+    renderCoins(coins);
+    renderFiltered(filtered);
+    updateSettings(data.filter_settings);
+
+    setConnection(true,"CANLI");
+  }catch(error){
+    setConnection(false,"BAĞLANTI HATASI");
+    console.error("SCAN ERROR:",error);
+  }finally{
+    scanBusy = false;
+    $("scanButton").disabled = false;
+  }
+}
+
+function renderAI(results){
+  const root = $("aiResults");
+  root.replaceChildren();
+
+  if(!Array.isArray(results) || results.length === 0){
+    const div = document.createElement("div");
+    div.className = "empty";
+    div.textContent = "Groq henüz analiz sonucu döndürmedi.";
+    root.appendChild(div);
+    return;
+  }
+
+  const grid = document.createElement("div");
+  grid.className = "ai-grid";
+
+  results.forEach(item=>{
+    const card = document.createElement("div");
+    card.className = "ai-card";
+
+    const top = document.createElement("div");
+    top.className = "ai-top";
+
+    const title = document.createElement("div");
+    title.className = "ai-title";
+
+    const link = document.createElement("a");
+    link.href = coinUrl(item);
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = safeText(
+      item.name || item.symbol || "Coin analizi"
+    );
+    title.appendChild(link);
+
+    const score = document.createElement("div");
+    score.className = "ai-score";
+    score.textContent = item.ai_score !== undefined
+      ? number(item.ai_score) + "/100"
+      : item.score !== undefined
+        ? number(item.score) + "/100"
+        : "--";
+
+    top.appendChild(title);
+    top.appendChild(score);
+
+    const text = document.createElement("div");
+    text.className = "ai-text";
+    text.textContent = safeText(
+      item.analysis || item.reason || item.explanation ||
+      item.recommendation || "Analiz açıklaması bulunamadı."
+    );
+
+    card.appendChild(top);
+    card.appendChild(text);
+    grid.appendChild(card);
+  });
+
+  root.appendChild(grid);
+}
+
+async function runAI(){
+  if(aiBusy) return;
+  aiBusy = true;
+  $("aiButton").disabled = true;
+  $("aiResults").textContent = "Groq analiz yapıyor...";
+
+  try{
+    const response = await fetch("/ai-analysis?t="+Date.now(),{
+      method:"GET",
+      cache:"no-store"
+    });
+
+    if(!response.ok) throw new Error("AI HTTP "+response.status);
+
+    const data = await response.json();
+
+    if(data.error){
+      throw new Error(data.error);
+    }
+
+    const results = Array.isArray(data.results)
+      ? data.results
+      : Array.isArray(data.analysis)
+        ? data.analysis
+        : Array.isArray(data.coins)
+          ? data.coins
+          : [];
+
+    renderAI(results);
+
+  }catch(error){
+    $("aiResults").textContent =
+      "AI analizi başarısız: " + error.message;
+    console.error("AI ERROR:",error);
+  }finally{
+    aiBusy = false;
+    $("aiButton").disabled = false;
+  }
+}
+
+scanNow();
+setInterval(scanNow,20000);
 </script>
 </body>
 </html>
