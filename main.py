@@ -63,8 +63,21 @@ def scan():
         }), 502
 
 
-if __name__ == "__main__":
-    app.run(
-        host="0.0.0.0",
-        port=int(os.environ.get("PORT", 8080))
-    )
+@app.route("/")
+def home():
+    return """
+    <!DOCTYPE html>
+    <html lang="tr">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>PUMP HUNTER AI</title>
+    </head>
+    <body style="background:#080d18;color:white;font-family:Arial;text-align:center;padding:50px">
+        <h1>⚡ PUMP HUNTER AI</h1>
+        <h2>SİSTEM ÇALIŞIYOR</h2>
+        <p>Backend bağlantısı başarılı.</p>
+        <p><a style="color:#39d98a" href="/scan">Coin listesini görüntüle</a></p>
+    </body>
+    </html>
+    """
