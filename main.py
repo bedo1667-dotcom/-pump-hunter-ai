@@ -11,11 +11,13 @@ app = Flask(__name__)
 PUMP_API = "https://frontend-api-v3.pump.fun/coins"
 
 
+# ANA SAYFA - TEK HOME FONKSİYONU
 @app.route("/")
 def home():
     return send_from_directory(BASE_DIR, "index.html")
 
 
+# SUNUCU KONTROLÜ
 @app.route("/health")
 def health():
     return jsonify({
@@ -25,6 +27,7 @@ def health():
     })
 
 
+# PUMP.FUN COIN TARAMA
 @app.route("/scan")
 def scan():
     try:
@@ -37,11 +40,19 @@ def scan():
                 "order": "DESC",
                 "includeNsfw": "false"
             },
+            headers={
+                "User-Agent": "Mozilla/5.0"
+            },
             timeout=20
         )
 
         response.raise_for_status()
         coins = response.json()
+
+        if not isinstance(coins, list):
+            return jsonify({
+                "error": "Pump.fun beklenmeyen veri döndürdü"
+            }), 502
 
         results = []
 
@@ -57,27 +68,22 @@ def scan():
 
         return jsonify(results)
 
-    except Exception as error:
+    except requests.RequestException as error:
         return jsonify({
             "error": str(error)
         }), 502
 
+    except Exception as error:
+        app.logger.exception("Scan error")
 
-@app.route("/")
-def home():
-    return """
-    <!DOCTYPE html>
-    <html lang="tr">
-    <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>PUMP HUNTER AI</title>
-    </head>
-    <body style="background:#080d18;color:white;font-family:Arial;text-align:center;padding:50px">
-        <h1>⚡ PUMP HUNTER AI</h1>
-        <h2>SİSTEM ÇALIŞIYOR</h2>
-        <p>Backend bağlantısı başarılı.</p>
-        <p><a style="color:#39d98a" href="/scan">Coin listesini görüntüle</a></p>
-    </body>
-    </html>
-    """
+        return jsonify({
+            "error": str(error)
+        }), 500
+
+
+# UYGULAMAYI BAŞLAT
+if __name__ == "__main__":
+    app.run(
+        host="0.0.0.0",
+        port=int(os.environ.get("PORT", 8080))
+    )
