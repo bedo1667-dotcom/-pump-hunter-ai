@@ -327,8 +327,8 @@ def get_scan_data():
         ]
 
         results.append({
-            "name": coin.get("name"),
-            "symbol": coin.get("symbol"),
+            "name": coin.get("name") or "İsimsiz Token",
+            "symbol": coin.get("symbol") or "N/A",
             "mint": mint,
             "market_cap": safe_number(
                 coin.get("usd_market_cap")
@@ -377,40 +377,92 @@ def analyze_with_groq(candidates):
             "momentum_pct": coin.get("momentum_pct"),
             "drawdown_pct": coin.get("drawdown_pct"),
             "observations": coin.get("observations"),
+            "age_seconds": coin.get("age_seconds"),
             "coin_age_seconds": coin.get("coin_age_seconds"),
-            "status": coin.get("status")
+            "status": coin.get("status"),
+            "history": coin.get("history", [])
         })
 
     system_prompt = """
-Sen PUMP HUNTER AI analiz motorusun.
+Sen PUMP HUNTER AI isimli Solana token analiz motorusun.
 
-Verilen Solana coin verilerini incele.
-Büyüme, momentum, düşüş, veri miktarı ve erken aşama
-risklerini değerlendir.
+GÖREVİN:
+Sana verilen coinleri tek tek analiz et.
+Her coin için kendi verilerine göre değerlendirme yap.
 
-Sadece verilen verilere dayan.
-Bilinmeyen bilgileri uydurma.
-Yüksek puanı kesin yükseliş olarak yorumlama.
-Alım veya satım emri verme.
-Sistem yalnızca gözlem ve paper analiz içindir.
+ÇOK ÖNEMLİ KURALLAR:
 
-Sadece JSON döndür:
+1. Bir coinin ismini veya projesini tanımıyor olman,
+onu analiz edemeyeceğin anlamına GELMEZ.
+
+2. Hiçbir coine sırf yeni, bilinmeyen veya popüler
+olmayan bir isim taşıdığı için "bilinmeyen coin" deme.
+
+3. Proje hakkında harici bilgiye sahip değilsen bunu
+analizin merkezine koyma. Elindeki sayısal verileri kullan.
+
+4. Market cap, growth_pct, momentum_pct, drawdown_pct,
+score, observations ve history değerlerini birlikte değerlendir.
+
+5. Growth pozitifse büyümeyi, momentum pozitifse son
+hareketin hızlandığını dikkate al.
+
+6. Drawdown yüksekse zirveden düşüş riskini dikkate al.
+
+7. Veri sayısı azsa erken aşama ve yetersiz veri riskini belirt.
+Yetersiz veri olması coini otomatik olarak AVOID yapmaz.
+
+8. Yüksek puan kesin yükseliş anlamına gelmez.
+Kesin kazanç, garanti veya fiyat tahmini verme.
+
+9. Sadece verilen verilere dayan. Olmayan bilgileri uydurma.
+
+10. Her coin için verilen mint adresini aynen geri döndür.
+Mint adresini değiştirme, kısaltma veya başka coinle eşleştirme.
+
+11. Her coin için ayrı ve gerçek verilere dayalı açıklama yaz.
+Bütün coinlere aynı açıklamayı verme.
+
+12. Alım veya satım emri verme.
+Bu sistem yalnızca gözlem ve PAPER analiz içindir.
+
+VERDİCT:
+WATCH = Takip edilmeye değer.
+CAUTION = Riskleri yüksek, dikkatli izlenmeli.
+AVOID = Mevcut veriler zayıf veya riskler belirgin.
+
+Sadece geçerli JSON döndür. Markdown kullanma.
+
+JSON biçimi:
+
 {
- "summary":"Genel değerlendirme",
- "coins":[
-  {
-   "mint":"coin mint adresi",
-   "ai_score":0,
-   "verdict":"WATCH",
-   "reason":"Kısa açıklama",
-   "risks":["Risk 1","Risk 2"]
-  }
- ]
+  "summary": "Genel değerlendirme",
+  "coins": [
+    {
+      "mint": "verilen mint adresi",
+      "ai_score": 50,
+      "verdict": "WATCH",
+      "reason": "Sayısal verilere dayalı açıklama",
+      "risks": ["Risk 1", "Risk 2"]
+    }
+  ]
 }
 
-verdict sadece WATCH, CAUTION veya AVOID olabilir.
-ai_score 0-100 arasında tam sayı olmalıdır.
+Kurallar:
+- Her coin mutlaka sonuç listesinde bulunmalı.
+- ai_score 0-100 arasında tam sayı olmalı.
+- verdict sadece WATCH, CAUTION veya AVOID olabilir.
+- Bilinmeyen coin şeklinde genel cevap verme.
+- JSON dışında hiçbir metin yazma.
 """
+
+    user_prompt = (
+        "Aşağıdaki coinlerin tamamını ayrı ayrı analiz et. "
+        "İsimlerini tanımaman analiz yapmana engel değildir. "
+        "Sayısal verilere göre değerlendir ve her mint adresini "
+        "aynen koru:\n\n"
+        + json.dumps(compact_candidates, ensure_ascii=False)
+    )
 
     response = requests.post(
         GROQ_API,
@@ -421,18 +473,20 @@ ai_score 0-100 arasında tam sayı olmalıdır.
         json={
             "model": GROQ_MODEL,
             "messages": [
-                {"role": "system", "content": system_prompt},
+                {
+                    "role": "system",
+                    "content": system_prompt
+                },
                 {
                     "role": "user",
-                    "content": json.dumps(
-                        compact_candidates,
-                        ensure_ascii=False
-                    )
+                    "content": user_prompt
                 }
             ],
             "temperature": 0.2,
-            "max_completion_tokens": 1800,
-            "response_format": {"type": "json_object"}
+            "max_completion_tokens": 2500,
+            "response_format": {
+                "type": "json_object"
+            }
         },
         timeout=60
     )
@@ -449,8 +503,75 @@ ai_score 0-100 arasında tam sayı olmalıdır.
     if not isinstance(analysis, dict):
         raise ValueError("Groq geçersiz JSON döndürdü.")
 
-    if not isinstance(analysis.get("coins"), list):
-        raise ValueError("Groq analiz formatı geçersiz.")
+    ai_coins = analysis.get("coins", [])
+
+    if not isinstance(ai_coins, list):
+        ai_coins = []
+
+    # Grok sonuçlarını mint adresine göre eşleştir.
+    ai_by_mint = {}
+
+    for item in ai_coins:
+        if not isinstance(item, dict):
+            continue
+
+        mint = item.get("mint")
+
+        if mint:
+            ai_by_mint[str(mint)] = item
+
+    # Her adayın sonuçta bulunmasını garanti et.
+    final_coins = []
+
+    for coin in candidates:
+        mint = coin.get("mint")
+        ai = ai_by_mint.get(str(mint), {})
+
+        try:
+            ai_score = int(ai.get("ai_score", coin.get("score", 0)))
+        except (ValueError, TypeError):
+            ai_score = int(coin.get("score", 0))
+
+        ai_score = max(0, min(100, ai_score))
+
+        verdict = str(ai.get("verdict", "WATCH")).upper()
+
+        if verdict not in ("WATCH", "CAUTION", "AVOID"):
+            verdict = "WATCH"
+
+        reason = ai.get("reason")
+
+        if not reason:
+            reason = (
+                f"Market cap: {coin.get('market_cap')}, "
+                f"büyüme: %{coin.get('growth_pct')}, "
+                f"momentum: %{coin.get('momentum_pct')}. "
+                "AI açıklaması alınamadı; sayısal veriler gösteriliyor."
+            )
+
+        risks = ai.get("risks", [])
+
+        if not isinstance(risks, list):
+            risks = ["AI risk değerlendirmesi alınamadı."]
+
+        final_coins.append({
+            "name": coin.get("name"),
+            "symbol": coin.get("symbol"),
+            "mint": mint,
+            "ai_score": ai_score,
+            "verdict": verdict,
+            "reason": str(reason),
+            "risks": risks,
+            "market_cap": coin.get("market_cap"),
+            "score": coin.get("score"),
+            "growth_pct": coin.get("growth_pct"),
+            "momentum_pct": coin.get("momentum_pct"),
+            "drawdown_pct": coin.get("drawdown_pct"),
+            "observations": coin.get("observations"),
+            "status": coin.get("status")
+        })
+
+    analysis["coins"] = final_coins
 
     return analysis
 
